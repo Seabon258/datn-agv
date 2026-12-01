@@ -73,6 +73,7 @@ class LineDetector:
         y1 = int(h * self.cfg.get('roi_bottom', 1.0))
         roi = frame[y0:y1, :]
         m = self.mask(roi)
+        self.last_mask = m                                # fusion/camera_confidence dung lai (khong tinh mask 2 lan)
         cnts, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         cnts = [c for c in cnts if cv2.contourArea(c) >= self.cfg.get('min_area', 300)]
         out = {'found': False, 'error': 0.0, 'angle': 0.0, 'cross': False, 'area': 0, 'debug': frame.copy(),

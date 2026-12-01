@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AGV Control Center</title>
+<script src="/static/vendor/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0a0f1a;--panel:#0f1727;--panel2:#141e31;--line:#1f2c42;--line2:#2a3a55;
+  --text:#e6edf7;--muted:#8796b0;--dim:#5b6a85;
+  --ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--info:#38bdf8;--acc:#3b82f6;--vio:#a78bfa;
+  --okbg:rgba(34,197,94,.12);--warnbg:rgba(245,158,11,.13);--badbg:rgba(239,68,68,.14);--infobg:rgba(56,189,248,.12);
+  --r:12px;--mono:ui-monospace,"SF Mono","JetBrains Mono",Consolas,monospace
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);
+  display:grid;grid-template-columns:220px 1fr;grid-template-rows:56px 1fr 30px;grid-template-areas:"side top" "side main" "side foot"}
+.num{font-variant-numeric:tabular-nums}
+/* ---------- sidebar ---------- */
+aside{grid-area:side;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:14px 10px;gap:2px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px 16px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.brand .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#1d4ed8,#0ea5e9);display:grid;place-items:center}
+.brand b{display:block;font-size:14px;letter-spacing:.04em}.brand span{font-size:11px;color:var(--muted)}
+.navh{font-size:10.5px;color:var(--dim);letter-spacing:.12em;padding:12px 10px 4px;font-weight:700}
+aside button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--muted);font-weight:500}
+aside button svg{width:17px;height:17px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+aside button:hover{background:var(--panel2);color:var(--text)}
+aside button.on{background:rgba(59,130,246,.14);color:#fff;box-shadow:inset 3px 0 0 var(--acc)}
+aside .sp{flex:1}
+aside .ver{font-size:11px;color:var(--dim);padding:8px 10px}
+/* ---------- topbar ---------- */
+header{grid-area:top;display:flex;align-items:center;gap:12px;padding:0 18px;border-bottom:1px solid var(--line);background:rgba(15,23,39,.85);backdrop-filter:blur(6px);position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0;font-weight:600;color:var(--muted)}
+header h1 b{color:var(--text)}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:var(--dim)}
+.pill.ok{color:var(--ok);border-color:rgba(34,197,94,.35);background:var(--okbg)}.pill.ok i{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pill.warn{color:var(--warn);border-color:rgba(245,158,11,.35);background:var(--warnbg)}.pill.warn i{background:var(--warn)}
+.pill.bad{color:var(--bad);border-color:rgba(239,68,68,.4);background:var(--badbg)}.pill.bad i{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+.pill.info{color:var(--info);border-color:rgba(56,189,248,.35);background:var(--infobg)}.pill.info i{background:var(--info)}
+header .sp{flex:1}
+.estop{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;background:var(--bad);color:#fff;font-weight:800;letter-spacing:.06em;
+  padding:9px 18px;border-radius:9px;box-shadow:0 0 0 3px rgba(239,68,68,.25),0 6px 18px rgba(239,68,68,.25);font-size:13px}
+.estop:hover{filter:brightness(1.1)}.estop:active{transform:translateY(1px)}
+.estop svg{width:16px;height:16px;fill:#fff}
+/* ---------- footer status bar ---------- */
+footer{grid-area:foot;display:flex;align-items:center;gap:18px;padding:0 18px;border-top:1px solid var(--line);background:var(--panel);font-size:11.5px;color:var(--muted)}
+footer span{display:inline-flex;align-items:center;gap:6px}
+footer i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+footer i.ok{background:var(--ok)}footer i.warn{background:var(--warn)}footer i.bad{background:var(--bad)}
+footer .sp{flex:1}
+/* ---------- main ---------- */
+main{grid-area:main;overflow:auto;padding:18px}
+.page{display:none;gap:14px;grid-template-columns:repeat(12,1fr);max-width:1500px;margin:0 auto}
+.page.on{display:grid}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0;position:relative}
+.card h3{margin:0 0 12px;font-size:11.5px;font-weight:700;letter-spacing:.09em;color:var(--muted);text-transform:uppercase;display:flex;align-items:center;gap:8px}
+.card h3 .r{margin-left:auto;text-transform:none;letter-spacing:0;font-weight:500;color:var(--dim)}
+.s12{grid-column:span 12}.s8{grid-column:span 8}.s7{grid-column:span 7}.s6{grid-column:span 6}.s5{grid-column:span 5}.s4{grid-column:span 4}.s3{grid-column:span 3}
+@media (max-width:1250px){.s3{grid-column:span 6}.s4,.s5{grid-column:span 6}.s7,.s8{grid-column:span 12}}
+@media (max-width:820px){body{grid-template-columns:1fr;grid-template-areas:"top" "main" "foot"}aside{display:none}.s3,.s4,.s5,.s6{grid-column:span 12}}
+.muted{color:var(--muted)}.dim{color:var(--dim)}
+.c-ok{color:var(--ok)}.c-warn{color:var(--warn)}.c-bad{color:var(--bad)}.c-info{color:var(--info)}
+/* hero */
+.hero{display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:center}
+.ring{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;border:3px solid var(--line2);background:var(--panel2)}
+.ring svg{width:38px;height:38px;stroke:var(--dim);fill:none;stroke-width:1.8}
+.ring.ok{border-color:var(--ok);box-shadow:0 0 0 6px var(--okbg)}.ring.ok svg{stroke:var(--ok)}
+.ring.warn{border-color:var(--warn);box-shadow:0 0 0 6px var(--warnbg)}.ring.warn svg{stroke:var(--warn)}
+.ring.bad{border-color:var(--bad);box-shadow:0 0 0 6px var(--badbg)}.ring.bad svg{stroke:var(--bad)}
+.ring.info{border-color:var(--info);box-shadow:0 0 0 6px var(--infobg)}.ring.info svg{stroke:var(--info)}
+.state{font-size:28px;font-weight:800;letter-spacing:.02em;line-height:1.1}
+.sub{color:var(--muted);margin-top:4px}
+.tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.steps{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:14px}
+.step{padding:5px 11px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);font-size:12px;font-weight:600;color:var(--muted)}
+.step.done{color:var(--ok);border-color:rgba(34,197,94,.3)}.step.cur{color:#fff;background:var(--acc);border-color:var(--acc)}
+.arrow{color:var(--dim);font-size:12px}
+/* KPI tiles */
+.tile{display:flex;flex-direction:column;gap:6px}
+.tile .lab{font-size:11.5px;color:var(--muted);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.tile .val{font-size:30px;font-weight:750;line-height:1}.tile .val small{font-size:14px;color:var(--muted);font-weight:500;margin-left:4px}
+.tile .foot{font-size:12px;color:var(--dim)}
+.gauge{width:100%;height:auto;display:block}
+.hbar{height:8px;border-radius:5px;background:var(--panel2);overflow:hidden;position:relative}
+.hbar b{position:absolute;top:0;bottom:0;border-radius:5px}
+.center-bar{height:10px;border-radius:5px;background:var(--panel2);position:relative}
+.center-bar:before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:2px;background:var(--line2)}
+.center-bar b{position:absolute;top:0;bottom:0;border-radius:5px;background:var(--info)}
+.lift{display:flex;gap:14px;align-items:flex-end}
+.lift .col{width:26px;height:92px;border-radius:7px;background:var(--panel2);border:1px solid var(--line2);position:relative;overflow:hidden}
+.lift .col b{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,var(--vio),#6d28d9)}
+/* camera */
+.cam{position:relative;border-radius:10px;overflow:hidden;background:#05080e;aspect-ratio:4/3;border:1px solid var(--line)}
+.cam img{width:100%;height:100%;object-fit:contain;display:block}
+.cam .ov{position:absolute;left:10px;top:10px;display:flex;gap:6px}
+.cam .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);text-align:center;font-size:13px}
+.chart{position:relative;height:210px}
+.chart.sm{height:170px}
+.placeholder{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim);font-size:13px;text-align:center;pointer-events:none}
+/* events */
+.feed{display:flex;flex-direction:column;max-height:330px;overflow:auto}
+.ev{display:grid;grid-template-columns:64px 10px 1fr;gap:10px;align-items:start;padding:8px 2px;border-bottom:1px solid var(--line)}
+.ev:last-child{border:0}
+.ev time{font-family:var(--mono);font-size:11.5px;color:var(--dim);padding-top:1px}
+.ev i{width:8px;height:8px;border-radius:50%;margin-top:6px;background:var(--info)}
+.ev i.warn{background:var(--warn)}.ev i.bad{background:var(--bad)}.ev i.ok{background:var(--ok)}.ev i.dim{background:var(--dim)}
+.ev b{font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-right:6px;color:var(--muted)}
+.ev span{font-size:13px}
+/* mini kpis */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.kpi .v{font-size:21px;font-weight:750}.kpi .l{font-size:11.5px;color:var(--muted);margin-top:2px}
+/* table */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--dim);text-align:left;font-weight:700;padding:8px;border-bottom:1px solid var(--line2);position:sticky;top:0;background:var(--panel);z-index:1}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}tr.sel td{background:rgba(59,130,246,.1)}
+.scroll{max-height:460px;overflow:auto}
+.badge{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11.5px;font-weight:700;letter-spacing:.03em}
+.badge.ok{background:var(--okbg);color:var(--ok)}.badge.warn{background:var(--warnbg);color:var(--warn)}.badge.bad{background:var(--badbg);color:var(--bad)}.badge.info{background:var(--infobg);color:var(--info)}
+/* forms */
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted);font-weight:600}
+select,input[type=text]{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;width:100%}
+.check{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--text);padding:5px 0;cursor:pointer}
+.check input{width:16px;height:16px;accent-color:var(--acc)}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 18px;border-radius:9px;font-weight:700;font-size:13px;background:var(--panel2);border:1px solid var(--line2);color:var(--text)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn[disabled]{opacity:.4;pointer-events:none}
+.btn.sm{padding:5px 10px;font-size:12px}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+pre.log{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:#070b13;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:180px;overflow:auto;white-space:pre-wrap;margin:12px 0 0}
+.bars .row{display:grid;grid-template-columns:150px 1fr 44px;gap:10px;align-items:center;margin:7px 0;font-size:13px}
+.bars .row .hbar{height:10px}
+video,img.map{width:100%;border-radius:10px;background:#000;display:block}
+svg.path{width:100%;height:300px;display:block;background:var(--panel2);border-radius:10px}
+.timeline{max-height:360px;overflow:auto}
+.hint{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand"><div class="logo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="4" y="7" width="16" height="10" rx="2"/><circle cx="8" cy="19" r="1.6"/><circle cx="16" cy="19" r="1.6"/><path d="M8 7V4h8v3"/></svg></div>
+    <div><b>AGV CONTROL</b><span>Kho thông minh · xe nâng</span></div></div>
+  <div class="navh">GIÁM SÁT</div>
+  <button data-p="ov" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>Tổng quan</button>
+  <button data-p="mission"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Nhiệm vụ</button>
+  <div class="navh">DỮ LIỆU</div>
+  <button data-p="trips"><svg viewBox="0 0 24 24"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/></svg>Chuyến chạy</button>
+  <button data-p="stats"><svg viewBox="0 0 24 24"><rect x="4" y="11" width="3.5" height="9" rx="1"/><rect x="10.25" y="6" width="3.5" height="14" rx="1"/><rect x="16.5" y="3" width="3.5" height="17" rx="1"/></svg>Thống kê</button>
+  <button data-p="lift"><svg viewBox="0 0 24 24"><path d="M12 20V4M7 9l5-5 5 5M5 20h14"/></svg>Nâng hạ</button>
+  <button data-p="ev"><svg viewBox="0 0 24 24"><path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/></svg>Sự kiện</button>
+  <button data-p="items"><svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 7v10l9 4 9-4V7"/></svg>Hàng hóa</button>
+  <div class="sp"></div>
+  <div class="ver">Dữ liệu: SQLite trên Pi<br>Cập nhật 1 s</div>
+</aside>
+
+<header>
+  <h1><b id="ptitle">Tổng quan</b></h1>
+  <span class="pill" id="p-state"><i></i><span>…</span></span>
+  <span class="pill" id="p-link"><i></i><span>…</span></span>
+  <div class="sp"></div>
+  <button class="estop" onclick="estop()"><svg viewBox="0 0 24 24"><path d="M8 2h8l6 6v8l-6 6H8l-6-6V8z"/></svg>DỪNG KHẨN</button>
+</header>
+
+<main>
+<!-- ======================= TONG QUAN ======================= -->
+<section class="page on" id="pg-ov">
+  <div class="card s8">
+    <div class="hero">
+      <div class="ring" id="h-ring"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="10" rx="2"/><circle cx="8" cy="19" r="1.6"/><circle cx="16" cy="19" r="1.6"/><path d="M8 7V4h8v3"/></svg></div>
+      <div>
+        <div class="state" id="h-state">…</div>
+        <div class="sub" id="h-sub">Đang kết nối…</div>
+        <div class="tags" id="h-tags"></div>
+        <div class="steps" id="h-steps"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card s4">
+    <h3>7 ngày qua</h3>
+    <div class="kpis" id="ov-k"></div>
+  </div>
+
+  <div class="card s3 tile"><div class="lab">Tốc độ</div><svg class="gauge" id="g-speed" viewBox="0 0 200 112"></svg><div class="foot" id="f-speed">—</div></div>
+  <div class="card s3 tile"><div class="lab">Vật cản phía trước</div><svg class="gauge" id="g-obs" viewBox="0 0 200 112"></svg><div class="foot" id="f-obs">—</div></div>
+  <div class="card s3 tile"><div class="lab">Bám line</div>
+    <div class="val num" id="v-line">—</div>
+    <div class="center-bar" style="margin-top:6px"><b id="b-line"></b></div>
+    <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px"><span>◀ trái</span><span>giữa</span><span>phải ▶</span></div>
+    <div class="foot" id="f-line">—</div></div>
+  <div class="card s3 tile"><div class="lab">Càng nâng · Pin</div>
+    <div class="lift"><div class="col"><b id="b-lift" style="height:0"></b></div>
+      <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+        <div><div class="val num" id="v-lift" style="font-size:24px">—</div><div class="foot" id="f-lift">—</div></div>
+        <div><div class="val num" id="v-bat" style="font-size:20px">—</div><div class="foot" id="f-bat">—</div></div>
+      </div></div></div>
+
+  <div class="card s5"><h3>Camera bám line <span class="r" id="cam-age"></span></h3>
+    <div class="cam"><img id="cam" alt=""><div class="empty" id="cam-empty">Camera chỉ phát khi xe đang chạy chuyến</div>
+      <div class="ov" id="cam-ov"></div></div></div>
+  <div class="card s7"><h3>Trực tiếp · 90 giây <span class="r" id="rt-src"></span></h3>
+    <div class="chart"><canvas id="rt1"></canvas><div class="placeholder" id="rt-ph">Biểu đồ chạy khi xe đang chạy chuyến</div></div>
+    <div class="chart sm" style="margin-top:10px"><canvas id="rt2"></canvas></div></div>
+
+  <div class="card s7"><h3>Sự kiện gần đây <span class="r"><a href="#ev" class="dim" style="color:inherit">xem tất cả →</a></span></h3><div class="feed" id="ov-ev"></div></div>
+  <div class="card s5"><h3>Hướng xe · cảm biến</h3>
+    <div style="display:grid;grid-template-columns:140px 1fr;gap:16px;align-items:center">
+      <svg id="compass" viewBox="0 0 140 140" style="width:140px;height:140px"></svg>
+      <div class="kpis" id="ov-sens" style="grid-template-columns:1fr 1fr"></div>
+    </div></div>
+</section>
+
+<!-- ======================= NHIEM VU ======================= -->
+<section class="page" id="pg-mission">
+  <div class="card s6"><h3>Giao nhiệm vụ vận chuyển</h3>
+    <div class="form">
+      <label class="f">Loại hàng<select id="mc"><option value="">— chọn —</option></select></label>
+      <label class="f">hoặc mã hàng<select id="mi"><option value="">— không —</option></select></label>
+    </div>
+    <div style="margin-top:10px">
+      <label class="check"><input id="mh" type="checkbox">Về HOME sau khi giao</label>
+      <label class="check"><input id="mp" type="checkbox">Bỏ qua PICKUP (xe đã có hàng)</label>
+      <label class="check"><input id="ml" type="checkbox">Không nâng/hạ thật (thử lộ trình)</label>
+    </div>
+    <div class="steps" id="mplan" style="margin:14px 0"></div>
+    <button id="mgo" class="btn pri" onclick="startMission()">BẮT ĐẦU NHIỆM VỤ</button>
+    <div class="hint">Lệnh từ web là <b>yêu cầu</b>: chương trình xe tự kiểm tra an toàn và có thể từ chối.</div>
+  </div>
+  <div class="card s6"><h3>Tiến trình <span class="r" id="mrun"></span></h3>
+    <div class="steps" id="mstep"></div>
+    <pre class="log" id="mlog">—</pre></div>
+</section>
+
+<!-- ======================= CHUYEN CHAY ======================= -->
+<section class="page" id="pg-trips">
+  <div class="card s12"><h3>Chuyến chạy <span class="r">bấm một chuyến để xem chi tiết</span></h3><div class="scroll"><table id="trips"></table></div></div>
+  <div class="card s12" id="td" style="display:none"><h3 id="tdh">Chi tiết</h3><div class="kpis" id="tdk"></div></div>
+  <div class="card s6 tdx" style="display:none"><h3>Tốc độ (cm/s)</h3><div class="chart"><canvas id="c-v"></canvas></div></div>
+  <div class="card s6 tdx" style="display:none"><h3>Vật cản phía trước (cm)</h3><div class="chart"><canvas id="c-o"></canvas></div></div>
+  <div class="card s6 tdx" style="display:none"><h3>Lệch line (−1 trái … +1 phải)</h3><div class="chart"><canvas id="c-l"></canvas></div></div>
+  <div class="card s6 tdx" style="display:none"><h3>Đường đi (odometry, nhìn từ trên)</h3><svg class="path" id="c-p" viewBox="0 0 600 300"></svg></div>
+  <div class="card s6 tdx" style="display:none"><h3>Video</h3><div id="vidbox"></div></div>
+  <div class="card s6 tdx" style="display:none"><h3>Bộ nhớ đường + quỹ đạo né</h3><div id="membox"></div></div>
+  <div class="card s12 tdx" style="display:none"><h3>Diễn biến chuyến</h3><div class="feed timeline" id="tl"></div></div>
+</section>
+
+<!-- ======================= THONG KE ======================= -->
+<section class="page" id="pg-stats">
+  <div class="card s12"><h3>Tổng hợp
+    <span class="r"><select id="days" onchange="loadStats()" style="width:auto;padding:4px 8px"><option value="1">24 giờ</option><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="3650">Tất cả</option></select></span></h3>
+    <div class="kpis" id="sk"></div></div>
+  <div class="card s7"><h3>Chuyến mỗi ngày</h3><div class="chart"><canvas id="c-day"></canvas></div></div>
+  <div class="card s5"><h3>Kết thúc chuyến theo lý do</h3><div class="bars" id="bystate"></div></div>
+  <div class="card s12"><h3>Quãng đường mỗi ngày (m)</h3><div class="chart sm"><canvas id="c-dist"></canvas></div></div>
+</section>
+
+<!-- ======================= NANG HA ======================= -->
+<section class="page" id="pg-lift">
+  <div class="card s12"><h3>Tổng hợp nâng hạ</h3><div class="kpis" id="lk"></div></div>
+  <div class="card s12"><h3>Thời gian mỗi lần nâng / hạ (s)</h3><div class="chart"><canvas id="c-lift"></canvas></div></div>
+  <div class="card s12"><h3>Nhật ký nâng hạ</h3><div class="scroll"><table id="lifts"></table></div></div>
+</section>
+
+<!-- ======================= SU KIEN ======================= -->
+<section class="page" id="pg-ev">
+  <div class="card s12"><h3>Sự kiện / sự cố
+    <span class="r"><select id="evk" onchange="loadEvents()" style="width:auto;padding:4px 8px"><option value="">Tất cả</option><option>obstacle</option><option>line_lost</option><option>estop</option><option>error</option><option>station</option><option>marker</option><option>arrived</option><option>mission</option></select></span></h3>
+    <div class="scroll" style="max-height:70vh"><table id="events"></table></div></div>
+</section>
+
+<!-- ======================= HANG HOA ======================= -->
+<section class="page" id="pg-items">
+  <div class="card s12"><h3>Hàng hóa (mã → kho đích)</h3><table id="items"></table>
+    <div class="form" style="grid-template-columns:1fr 1fr 1fr auto;margin-top:14px;align-items:end">
+      <label class="f">Mã<input type="text" id="ic"></label><label class="f">Tên hàng<input type="text" id="in"></label>
+      <label class="f">Kho đích<input type="text" id="iw"></label><button class="btn" onclick="addItem()">Thêm / sửa</button></div></div>
+</section>
+</main>
+
+<footer>
+  <span><i id="d-stm"></i>STM32</span><span><i id="d-cam"></i>CAMERA</span><span><i id="d-lid"></i>LIDAR</span><span><i id="d-imu"></i>IMU</span>
+  <div class="sp"></div><span id="d-ts">—</span>
+</footer>
+
+<script>
+/* ================= tien ich ================= */
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=t=>t?new Date(t*1000).toLocaleString('vi-VN'):'—';
+const fmtT=t=>t?new Date(t*1000).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}):'—';
+const dur=s=>s==null?'—':s<60?s.toFixed(0)+' s':Math.floor(s/60)+' ph '+Math.round(s%60)+' s';
+const CSS=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+async function j(u,o){const r=await fetch(u,o);return r.json()}
+const tone=s=>/LOST|ESTOP|ERROR|FAIL|failed|aborted|TIMEOUT|CAMERA_ERROR|STOP$|^STOP/.test(s||'')?'bad':
+  /VAT_CAN|BLOCK|WAIT|DUNG_CHO|STOPPED|PAUSED|NANG_HA|LIFTING|LOWERING/.test(s||'')?'warn':
+  /IDLE|START/.test(s||'')?'info':'ok';
+const STATE_VI={IDLE:'Sẵn sàng',FOLLOW_LINE:'Đang bám line',START:'Xuất phát',VAT_CAN:'Gặp vật cản',NE_THEO_QD:'Đang né vật',NHAP_LAI_LINE:'Nhập lại line',
+  BAM_BO_NHO:'Bám đường đã nhớ',NHIN_QUANH:'Tìm line',NE_CONG:'Né cong',NE_NGANG:'Né ngang',VUOT_QUA:'Vượt vật',VE_TUYEN:'Về tuyến',TIM_LAI_LINE:'Tìm lại line',
+  DUNG_CHO:'Dừng chờ',TOI_TRAM:'Tới trạm',VAO_TRAM:'Vào trạm',NANG_HA:'Đang nâng / hạ',CAN_NGANG:'Căn ngang',CUOI_LINE:'Cuối line',CHAY_THEM:'Chạy tới góc',
+  TOI_NGA_CUA:'Tới ngã rẽ',XOAY_NGA_CUA:'Xoay ở góc',SEARCH:'Tìm line',LIFTING:'Đang nâng',LOWERING:'Đang hạ',STOP:'DỪNG KHẨN',ESTOP:'DỪNG KHẨN',
+  ARRIVED:'Đã tới đích',MISSION_DONE:'Hoàn thành nhiệm vụ',LINE_LOST:'Mất line',BLOCKED_TIMEOUT:'Kẹt vật cản',STOPPED:'Đã dừng',TIMEOUT:'Hết giờ'};
+const vi=s=>STATE_VI[s]||s||'—';
+let META={mm_per_count:0.0635,stop_mm:300,slow_mm:800,max_speed_cps:4000,lift_max_steps:null,batt_min_v:6};
+
+/* ================= dieu huong ================= */
+const TITLES={ov:'Tổng quan',mission:'Nhiệm vụ',trips:'Chuyến chạy',stats:'Thống kê',lift:'Nâng hạ',ev:'Sự kiện',items:'Hàng hóa'};
+let PAGE='ov';
+function show(p,push=true){if(!TITLES[p])p='ov';PAGE=p;
+  document.querySelectorAll('aside button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+  document.querySelectorAll('.page').forEach(s=>s.classList.toggle('on',s.id==='pg-'+p));
+  $('ptitle').textContent=TITLES[p];if(push)history.replaceState(null,'','#'+p);refreshPage()}
+document.querySelectorAll('aside button').forEach(b=>b.onclick=()=>show(b.dataset.p));
+window.addEventListener('hashchange',()=>{const h=location.hash.slice(1).split('/');show(h[0],false);if(h[0]==='trips'&&h[1])openTrip(+h[1])});
+function refreshPage(){({ov:loadOverview,mission:loadMission,trips:loadTrips,stats:loadStats,lift:loadLift,ev:loadEvents,items:loadItems}[PAGE]||(()=>{}))()}
+
+/* ================= Chart.js mac dinh ================= */
+Chart.defaults.color=CSS('--muted');Chart.defaults.borderColor=CSS('--line');Chart.defaults.font.family='Inter,system-ui,sans-serif';Chart.defaults.font.size=11;
+Chart.defaults.animation=false;Chart.defaults.plugins.legend.labels.boxWidth=10;Chart.defaults.plugins.legend.labels.boxHeight=3;
+Chart.defaults.elements.point.radius=0;Chart.defaults.elements.line.borderWidth=2;Chart.defaults.elements.line.tension=.25;
+Chart.defaults.maintainAspectRatio=false;Chart.defaults.plugins.tooltip.backgroundColor='#0b1220';Chart.defaults.plugins.tooltip.borderColor=CSS('--line2');Chart.defaults.plugins.tooltip.borderWidth=1;
+const CH={};
+function chart(id,cfg){if(CH[id])CH[id].destroy();CH[id]=new Chart($(id),cfg);return CH[id]}
+const ds=(label,color,data,extra={})=>Object.assign({label,data,borderColor:color,backgroundColor:color+'22',spanGaps:false},extra);
+const hline=(v,color,label)=>({label,data:[],borderColor:color,borderDash:[5,4],borderWidth:1.2,_h:v});
+const hlinePlugin={id:'hl',afterDatasetsDraw(c){const y=c.scales.y;if(!y)return;const g=c.ctx;(c.options.plugins.hl||[]).forEach(h=>{const py=y.getPixelForValue(h.v);if(py<c.chartArea.top||py>c.chartArea.bottom)return;
+  g.save();g.strokeStyle=h.c;g.setLineDash([5,4]);g.lineWidth=1.2;g.beginPath();g.moveTo(c.chartArea.left,py);g.lineTo(c.chartArea.right,py);g.stroke();
+  if(h.t){g.fillStyle=h.c;g.font='10px Inter,sans-serif';g.fillText(h.t,c.chartArea.right-g.measureText(h.t).width-4,py-4)}g.restore()})}};
+Chart.register(hlinePlugin);
+
+/* ================= dong ho (gauge) SVG ================= */
+function gauge(svg,val,max,txt,unit,zones){
+  const cx=100,cy=100,r=78,a0=Math.PI,a1=2*Math.PI;
+  const P=a=>[cx+r*Math.cos(a),cy+r*Math.sin(a)];
+  const arc=(f0,f1,col,w)=>{const s=P(a0+(a1-a0)*f0),e=P(a0+(a1-a0)*f1);return `<path d="M${s[0]} ${s[1]}A${r} ${r} 0 ${f1-f0>.5?1:0} 1 ${e[0]} ${e[1]}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`};
+  let g=arc(0,1,CSS('--panel2'),12);
+  (zones||[]).forEach(z=>g+=arc(z[0],z[1],z[2],4));
+  if(val!=null){const f=Math.max(0,Math.min(1,val/max));g+=arc(0,Math.max(.001,f),zones&&zones.col?zones.col:CSS('--acc'),12)}
+  g+=`<text x="100" y="92" text-anchor="middle" font-size="30" font-weight="750" fill="${CSS('--text')}" class="num">${txt}</text><text x="100" y="110" text-anchor="middle" font-size="12" fill="${CSS('--muted')}">${unit}</text>`;
+  svg.innerHTML=g}
+function compass(deg){const s=$('compass');let g=`<circle cx="70" cy="70" r="62" fill="${CSS('--panel2')}" stroke="${CSS('--line2')}"/>`;
+  for(let k=0;k<36;k++){const a=k*10*Math.PI/180,r1=k%9===0?50:55;g+=`<line x1="${70+r1*Math.sin(a)}" y1="${70-r1*Math.cos(a)}" x2="${70+60*Math.sin(a)}" y2="${70-60*Math.cos(a)}" stroke="${CSS(k%9===0?'--muted':'--line2')}" stroke-width="${k%9===0?2:1}"/>`}
+  if(deg!=null){g+=`<g transform="rotate(${-deg} 70 70)"><path d="M70 22 L80 74 L70 66 L60 74 Z" fill="${CSS('--info')}"/></g>`;
+    g+=`<text x="70" y="104" text-anchor="middle" font-size="16" font-weight="700" fill="${CSS('--text')}">${deg.toFixed(1)}°</text>`}
+  else g+=`<text x="70" y="75" text-anchor="middle" font-size="12" fill="${CSS('--dim')}">—</text>`;
+  s.innerHTML=g}
+
+/* ================= trang thai realtime ================= */
+const RT={t:[],v:[],o:[],l:[],h:[]};let RT_T0=null,LAST={};
+function initRT(){
+  chart('rt1',{type:'line',data:{labels:RT.t,datasets:[ds('Tốc độ (cm/s)',CSS('--acc'),RT.v,{yAxisID:'y'}),ds('Vật cản (cm)',CSS('--warn'),RT.o,{yAxisID:'y2'})]},
+    options:{scales:{x:{type:'linear',min:-90,max:0,ticks:{callback:v=>v+'s'}},y:{min:0,suggestedMax:30,title:{display:true,text:'cm/s'}},
+      y2:{position:'right',min:0,max:150,grid:{display:false},title:{display:true,text:'cm'}}},plugins:{hl:[]}}});
+  chart('rt2',{type:'line',data:{labels:RT.t,datasets:[ds('Lệch line',CSS('--ok'),RT.l,{fill:{target:{value:0},above:'rgba(34,197,94,.10)',below:'rgba(34,197,94,.10)'}})]},
+    options:{scales:{x:{type:'linear',min:-90,max:0,ticks:{callback:v=>v+'s'}},y:{min:-1,max:1}},plugins:{hl:[{v:0,c:CSS('--line2')}]}}})}
+function pushRT(s){const now=s.ts;if(!now)return;if(LAST.ts===now)return;LAST=s;
+  const k=META.mm_per_count/10,sp=s.speed||null;
+  RT.t.push(now);RT.v.push(sp?Math.abs(sp.reduce((a,b)=>a+b,0)/sp.length*k):null);
+  RT.o.push(s.obstacle_mm!=null?Math.min(150,s.obstacle_mm/10):null);RT.l.push(s.line_found?s.line_error:null);
+  while(RT.t.length&&now-RT.t[0]>95){for(const a of Object.values(RT))a.shift()}
+  drawRT()}
+function drawRT(){const now=Date.now()/1000;['rt1','rt2'].forEach(id=>{const c=CH[id];if(!c)return;
+  c.data.datasets.forEach((d,i)=>{const src=id==='rt1'?(i?RT.o:RT.v):RT.l;d.data=RT.t.map((t,n)=>({x:t-now,y:src[n]}))});c.update('none')});
+  $('rt-ph').style.display=RT.t.length?'none':'grid'}
+
+async function status(){
+  let s;try{s=await j('/api/status')}catch(e){setLink(false,'Mất kết nối web');return}
+  const live=s.age_s!=null&&s.age_s<3,running=live&&s.state&&!/^(IDLE|STOP)$/.test(s.state);
+  const st=s.stop_file?'STOP':(live?s.state:(s.state||'IDLE'));
+  const t=s.stop_file?'bad':tone(st);
+  // pill + hero
+  pill('p-state',t,vi(st));
+  setLink(live,live?'Dữ liệu trực tiếp':(s.ts?'Không có dữ liệu mới · '+ago(s.age_s):'Chưa có dữ liệu'));
+  $('h-ring').className='ring '+t;$('h-state').textContent=vi(st);$('h-state').className='state c-'+t;
+  $('h-sub').textContent=s.trip_id?`Chuyến #${s.trip_id}${s.dst?' · đích '+s.dst:''}${s.mission_step?' · bước '+s.mission_step:''}`:(running?'Đang chạy':(s.stop_file?'Đã dừng khẩn — xóa trạng thái STOP trên xe (reset) trước khi chạy lại':'Xe rảnh, sẵn sàng nhận nhiệm vụ'));
+  const tags=[];
+  if(live){tags.push(['line',s.line_found?'ok':'bad',s.line_found?'Thấy line':'Mất line']);
+    if(s.obstacle)tags.push(['ob',s.obstacle==='STOP'?'bad':s.obstacle==='SLOW'?'warn':'ok','Vật cản: '+({CLEAR:'trống',SLOW:'chậm lại',STOP:'dừng'}[s.obstacle]||s.obstacle)]);
+    if(s.loaded)tags.push(['ld','info','Đang chở hàng']);if(s.speed_cap)tags.push(['sc','info','Giới hạn tốc độ '+s.speed_cap])}
+  $('h-tags').innerHTML=tags.map(x=>`<span class="pill ${x[1]}"><i></i>${esc(x[2])}</span>`).join('');
+  const plan=s.plan||[];const step=s.mission_step?+String(s.mission_step).split('/')[0]:0;
+  $('h-steps').innerHTML=plan.length?plan.map((p,i)=>`<span class="step ${i<step?'done':p===s.target?'cur':''}">${esc(p)}</span>`).join('<span class="arrow">›</span>'):'';
+  // gauges
+  const k=META.mm_per_count/10,sp=live&&s.speed?Math.abs(s.speed.reduce((a,b)=>a+b,0)/s.speed.length*k):null;
+  const vmax=Math.max(10,Math.ceil(META.max_speed_cps*k/5)*5);
+  gauge($('g-speed'),sp,vmax,sp!=null?sp.toFixed(1):'—','cm/s',[]);
+  $('f-speed').textContent=live&&s.distance_m!=null?'Quãng đường chuyến: '+s.distance_m.toFixed(2)+' m':'Tối đa cấu hình '+vmax+' cm/s';
+  const om=live?s.obstacle_mm:null,omax=150;
+  const zs=[[0,META.stop_mm/10/omax,CSS('--bad')],[META.stop_mm/10/omax,META.slow_mm/10/omax,CSS('--warn')],[META.slow_mm/10/omax,1,CSS('--ok')]];
+  zs.col=om==null?CSS('--dim'):om<=META.stop_mm?CSS('--bad'):om<=META.slow_mm?CSS('--warn'):CSS('--ok');
+  gauge($('g-obs'),om!=null?Math.min(omax,om/10):null,omax,om!=null?(om/10).toFixed(0):'—','cm',zs);
+  $('f-obs').innerHTML=`<span class="c-bad">■</span> dừng ${META.stop_mm/10} cm · <span class="c-warn">■</span> chậm ${META.slow_mm/10} cm`;
+  if(live&&s.line_found&&s.line_error!=null){const e=s.line_error;$('v-line').innerHTML=(e>0?'+':'')+e.toFixed(2)+'<small>lệch</small>';
+    const b=$('b-line');b.style.left=(e<0?50+e*50:50)+'%';b.style.width=Math.abs(e)*50+'%';b.style.background=Math.abs(e)<.15?CSS('--ok'):Math.abs(e)<.4?CSS('--warn'):CSS('--bad');
+    $('f-line').textContent='Camera '+(s.fps??'—')+' fps'}
+  else{$('v-line').innerHTML=live?'<span class="c-bad">Mất line</span>':'—';$('b-line').style.width='0';$('f-line').textContent=live?'Camera '+(s.fps??'—')+' fps':'Chưa chạy'}
+  const lh=s.lift_height,lm=META.lift_max_steps;
+  $('v-lift').innerHTML=lh!=null?lh+'<small>bước</small>':'<span class="dim" style="font-size:16px">chưa biết</span>';
+  $('b-lift').style.height=(lh!=null&&lm?Math.min(100,100*lh/lm):0)+'%';
+  $('f-lift').textContent=lh==null?'gõ "lift zero" khi càng ở đáy':lh===0?'Càng ở đáy':(lm?'tối đa '+lm+' bước':'');
+  const bv=s.battery_v;const bok=bv!=null&&bv>=META.batt_min_v;
+  $('v-bat').innerHTML=bok?bv.toFixed(2)+'<small>V</small>':'<span class="dim" style="font-size:15px">chưa đo</span>';
+  $('f-bat').textContent=bok?(META.batt_low_v&&bv<META.batt_low_v?'Pin yếu':'Ắc quy'):'Mạch đo pin chưa hoạt động';
+  compass(live?s.heading:null);
+  $('ov-sens').innerHTML=[['Camera',live?(s.fps??'—')+' fps':'—'],['IMU',live?(s.imu_ok?'<span class="c-ok">OK</span>':'<span class="c-bad">lỗi</span>'):'—'],
+    ['Chở hàng',live?(s.loaded?'Có':'Không'):'—'],['Mục tiêu',esc(s.target||'—')]].map(([l,v])=>`<div class="kpi"><div class="v" style="font-size:16px">${v}</div><div class="l">${l}</div></div>`).join('');
+  // camera
+  $('cam-empty').style.display=live?'none':'grid';
+  if(live&&PAGE==='ov'){$('cam').src='/cam.jpg?'+Date.now();$('cam').style.display='block';$('cam-age').textContent='trực tiếp'}else if(!live){$('cam').style.display='none';$('cam-age').textContent=''}
+  $('cam-ov').innerHTML=live?`<span class="pill ${s.line_found?'ok':'bad'}"><i></i>${s.line_found?'LINE':'MẤT LINE'}</span>`:'';
+  // realtime
+  if(live)pushRT(s);else drawRT();
+  $('rt-src').textContent=live?'dữ liệu thật':'';
+  // footer
+  dot('d-stm',live?'ok':null);dot('d-cam',live?(s.fps>5?'ok':'warn'):null);dot('d-lid',live&&s.obstacle?'ok':null);dot('d-imu',live?(s.imu_ok?'ok':'bad'):null);
+  $('d-ts').textContent=s.ts?'Dữ liệu lúc '+fmtT(s.ts):'Chưa có dữ liệu'}
+function pill(id,t,txt){const p=$(id);p.className='pill '+t;p.querySelector('span').textContent=txt}
+function setLink(ok,txt){pill('p-link',ok?'ok':'warn',txt)}
+function dot(id,t){$(id).className=t||''}
+const ago=s=>s==null?'':s<90?Math.round(s)+' s trước':s<5400?Math.round(s/60)+' phút trước':s<172800?Math.round(s/3600)+' giờ trước':Math.round(s/86400)+' ngày trước';
+
+/* ================= tong quan: KPI + su kien ================= */
+function kpis(el,arr){el.innerHTML=arr.map(([l,v,c])=>`<div class="kpi"><div class="v num ${c||''}">${v}</div><div class="l">${l}</div></div>`).join('')}
+const EVT={obstacle:'warn',line_lost:'bad',estop:'bad',error:'bad',link_lost:'bad',low_battery:'warn',arrived:'ok',station:'info',marker:'info',mission:'info',trip_start:'dim',trip_end:'dim',info:'dim'};
+const EVN={obstacle:'Vật cản',line_lost:'Mất line',estop:'Dừng khẩn',error:'Lỗi',link_lost:'Mất kết nối',low_battery:'Pin yếu',arrived:'Tới đích',station:'Trạm',marker:'Marker',mission:'Nhiệm vụ',trip_start:'Bắt đầu',trip_end:'Kết thúc',info:'Thông tin'};
+function evRow(e,t0){return `<div class="ev"><time>${t0!=null?'+'+(e.ts-t0).toFixed(1)+'s':fmtT(e.ts)}</time><i class="${EVT[e.kind]||'info'}"></i><div><b>${esc(EVN[e.kind]||e.kind)}</b><span>${esc(e.detail)}</span></div></div>`}
+async function loadOverview(){
+  const [m,e]=await Promise.all([j('/api/stats?days=7'),j('/api/events?limit=12')]);
+  kpis($('ov-k'),[['Chuyến',m.trips],['Thành công',m.success_rate!=null?m.success_rate+'%':'—',m.success_rate>=80?'c-ok':m.success_rate!=null?'c-warn':''],
+    ['Quãng đường',m.distance_m.toFixed(1)+' m'],['Né vật',m.detours_planned],['Mất line',m.line_lost,m.line_lost?'c-warn':''],['Nâng / hạ',m.lift_moves]]);
+  $('ov-ev').innerHTML=e.filter(x=>x.kind!=='trip_start').slice(0,10).map(x=>evRow(x)).join('')||'<div class="dim">Chưa có sự kiện</div>'}
+
+/* ================= nhiem vu ================= */
+let ROUTE=null;
+async function loadRoute(){ROUTE=await j('/api/route');if(ROUTE.error){$('mplan').textContent=ROUTE.error;return}
+  $('mc').innerHTML='<option value="">— chọn —</option>'+ROUTE.cargo.map(c=>`<option value="${c.type}">Loại ${c.type} → ${esc(c.zone)}</option>`).join('');
+  const it=await j('/api/items');$('mi').innerHTML='<option value="">— không —</option>'+it.map(r=>`<option value="${esc(r.code)}">${esc(r.code)} · ${esc(r.name)} → ${esc(r.warehouse)}</option>`).join('');
+  ['mc','mi','mh','mp'].forEach(i=>$(i).onchange=showPlan);showPlan()}
+function planNow(){if(!ROUTE||ROUTE.error)return[];let p=[];const c=$('mc').value;
+  if(c)p=ROUTE.cargo.find(x=>x.type==c).plan.slice();else if($('mi').value){const o=$('mi').selectedOptions[0].text;p=['PICKUP',o.split('→').pop().trim()]}
+  if(p.length&&$('mp').checked)p=p.filter(x=>x!='PICKUP');if(p.length&&$('mh').checked&&p[p.length-1]!='HOME')p.push('HOME');return p}
+function showPlan(){const p=planNow();$('mplan').innerHTML=p.length?p.map(x=>`<span class="step">${esc(x)}</span>`).join('<span class="arrow">›</span>'):'<span class="dim">Chọn loại hàng hoặc mã hàng để xem lộ trình</span>'}
+async function startMission(pin){const d={cargo:$('mc').value,item:$('mi').value,return_home:$('mh').checked,no_pickup:$('mp').checked,no_lift:$('ml').checked,pin:pin||''};
+  if(!d.cargo&&!d.item){alert('Chọn loại hàng hoặc mã hàng');return}
+  if(!pin&&!confirm('Bắt đầu nhiệm vụ?\n'+planNow().join(' → ')+'\n\nXe sẽ CHẠY. Kiểm tra đường đi trống, hàng đã sẵn sàng.'))return;
+  const r=await j('/api/mission',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  if(r.error&&/PIN/.test(r.error)&&!pin){const p=prompt('Nhập mã PIN điều khiển');if(p)return startMission(p)}
+  if(r.error)alert('KHÔNG BẮT ĐẦU: '+r.error);else loadMission()}
+async function loadMission(){const [m,s]=await Promise.all([j('/api/mission'),j('/api/status')]);
+  $('mgo').disabled=m.running;
+  $('mrun').innerHTML=m.running?'<span class="badge ok">ĐANG CHẠY</span>':'<span class="badge info">XE RẢNH</span>';
+  const plan=(s.age_s<3&&s.plan)||[],step=s.mission_step?+String(s.mission_step).split('/')[0]:0;
+  $('mstep').innerHTML=plan.length?plan.map((p,i)=>`<span class="step ${i<step?'done':p===s.target?'cur':''}">${esc(p)}</span>`).join('<span class="arrow">›</span>'):'<span class="dim">Không có nhiệm vụ đang chạy</span>';
+  $('mlog').textContent=(m.log||[]).join('\n')||'—'}
+
+/* ================= chuyen chay ================= */
+let SEL=null;
+async function loadTrips(){const t=await j('/api/trips?limit=200');
+  $('trips').innerHTML='<tr><th>#</th><th>Bắt đầu</th><th>Thời lượng</th><th>Quãng đường</th><th>Vật cản / né</th><th>Mất line</th><th>Kết thúc</th></tr>'+
+  t.map(r=>{const st=r.state||r.result;return `<tr class="click ${r.id===SEL?'sel':''}" onclick="openTrip(${r.id})"><td class="num"><b>${r.id}</b></td><td>${fmt(r.start_ts)}</td>
+    <td class="num">${dur(r.duration_s??(r.end_ts?r.end_ts-r.start_ts:null))}</td><td class="num">${(r.distance_m||0).toFixed(2)} m</td>
+    <td class="num">${r.n_obstacle??'—'} / ${r.n_detour??'—'}</td><td class="num">${r.n_line_lost??'—'}</td>
+    <td><span class="badge ${r.result==='ok'?'ok':r.result==='running'?'info':tone(st)==='ok'?'warn':tone(st)}">${esc(vi(st))}</span></td></tr>`}).join('')}
+async function openTrip(id){SEL=id;if(PAGE!=='trips')show('trips');loadTrips();history.replaceState(null,'','#trips/'+id);
+  const d=await j('/api/trip/'+id);if(d.error){alert(d.error);return}
+  const t=d.trip,tel=d.telemetry,k=d.mm_per_count/10,t0=t.start_ts;
+  $('td').style.display='';document.querySelectorAll('.tdx').forEach(e=>e.style.display='');
+  $('tdh').textContent='Chuyến #'+id+' · '+fmt(t.start_ts);
+  const D=t.duration_s??(t.end_ts?t.end_ts-t.start_ts:null),st=t.state||t.result;
+  kpis($('tdk'),[['Kết thúc',esc(vi(st)),t.result==='ok'?'c-ok':'c-'+(tone(st)==='ok'?'warn':tone(st))],['Thời lượng',dur(D)],['Quãng đường',(t.distance_m||0).toFixed(2)+' m'],
+    ['Tốc độ max',t.max_speed?(t.max_speed*k).toFixed(1)+' cm/s':'—'],['Tốc độ TB',t.avg_speed?(t.avg_speed*100).toFixed(1)+' cm/s':'—'],
+    ['Gặp vật cản',t.n_obstacle??'—'],['Lập quỹ đạo né',t.n_detour??'—'],['Mất line',t.n_line_lost??'—'],['Chở hàng',t.loaded?'có':'không']]);
+  const X=r=>r.ts-t0,lin={type:'linear',ticks:{callback:v=>Math.round(v)+'s'}};
+  chart('c-v',{type:'line',data:{datasets:[ds('Tiến (vx)',CSS('--acc'),tel.map(r=>({x:X(r),y:r.vx!=null?r.vx*k:null}))),ds('Ngang (vy, + trái)',CSS('--vio'),tel.map(r=>({x:X(r),y:r.vy!=null?r.vy*k:null})))]},options:{scales:{x:lin}}});
+  chart('c-o',{type:'line',data:{datasets:[ds('Khoảng cách tới mũi xe',CSS('--warn'),tel.map(r=>({x:X(r),y:r.front_mm!=null?Math.min(r.front_mm,1500)/10:null})))]},
+    options:{scales:{x:lin,y:{min:0,max:150}},plugins:{hl:[{v:d.stop_mm/10,c:CSS('--bad'),t:'dừng '+d.stop_mm/10+' cm'},{v:d.slow_mm/10,c:CSS('--warn'),t:'chậm '+d.slow_mm/10+' cm'}]}}});
+  chart('c-l',{type:'line',data:{datasets:[ds('Lệch line (trống = mất line)',CSS('--ok'),tel.map(r=>({x:X(r),y:r.line_err})))]},options:{scales:{x:lin,y:{min:-1,max:1}},plugins:{hl:[{v:0,c:CSS('--line2')}]}}});
+  drawPath($('c-p'),tel);
+  $('vidbox').innerHTML=t.video?`<video controls preload="metadata" src="/files/${esc(t.video)}"></video>`:(t.video_pending?'<span class="dim">Video đang được nén, mở lại sau ít giây.</span>':'<span class="dim">Không có video cho chuyến này.</span>');
+  $('membox').innerHTML=t.mem_png?`<a href="/files/${esc(t.mem_png)}" target="_blank"><img class="map" src="/files/${esc(t.mem_png)}" alt=""></a>`:'<span class="dim">Không có hình bộ nhớ đường.</span>';
+  $('tl').innerHTML=d.events.map(e=>evRow(e,t0)).join('')||'<span class="dim">Không có sự kiện.</span>';
+  $('td').scrollIntoView({behavior:'smooth'})}
+function drawPath(svg,tel){const p=tel.filter(r=>r.x_mm!=null);
+  if(p.length<2){svg.innerHTML=`<text x="300" y="150" text-anchor="middle" fill="${CSS('--dim')}" font-size="13">Chưa có dữ liệu odometry</text>`;return}
+  const xs=p.map(r=>r.x_mm),ys=p.map(r=>r.y_mm),W=600,H=300,pad=24;
+  const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  const sc=Math.min((W-2*pad)/((maxy-miny)||1),(H-2*pad)/((maxx-minx)||1));
+  const P=r=>[(W/2+((miny+maxy)/2-r.y_mm)*sc).toFixed(1),(H/2+((minx+maxx)/2-r.x_mm)*sc).toFixed(1)];
+  let grid='';const step=100*sc;if(step>8){for(let x=W/2%step;x<W;x+=step)grid+=`<line x1="${x}" x2="${x}" y1="0" y2="${H}" stroke="${CSS('--line')}"/>`;for(let y=H/2%step;y<H;y+=step)grid+=`<line y1="${y}" y2="${y}" x1="0" x2="${W}" stroke="${CSS('--line')}"/>`}
+  let d='';p.forEach((r,i)=>{const [a,b]=P(r);d+=(i?'L':'M')+a+' '+b});const s0=P(p[0]),s1=P(p[p.length-1]);
+  svg.innerHTML=grid+`<path d="${d}" fill="none" stroke="${CSS('--info')}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="${s0[0]}" cy="${s0[1]}" r="6" fill="${CSS('--ok')}"/><circle cx="${s1[0]}" cy="${s1[1]}" r="6" fill="${CSS('--bad')}"/>
+    <text x="10" y="18" font-size="11" fill="${CSS('--muted')}">● xuất phát  ● kết thúc  · lưới 10 cm</text>`}
+
+/* ================= thong ke ================= */
+async function loadStats(){const m=await j('/api/stats?days='+$('days').value);
+  kpis($('sk'),[['Chuyến',m.trips],['Hoàn thành / đạt',m.done+' / '+m.ok],['Tỉ lệ thành công',m.success_rate!=null?m.success_rate+'%':'—',m.success_rate>=80?'c-ok':'c-warn'],
+    ['Quãng đường',m.distance_m.toFixed(1)+' m'],['Thời gian chạy',dur(m.run_time_s)],['Gặp vật cản',m.obstacles],['Lập quỹ đạo né',m.detours_planned],
+    ['Nhập lại line',m.detours_rejoined],['Mất line',m.line_lost],['Dừng khẩn',m.estops],['Nâng / hạ đạt',m.lift_ok+' / '+m.lift_moves]]);
+  const pd=m.per_day;
+  chart('c-day',{type:'bar',data:{labels:pd.map(r=>r.day.slice(5)),datasets:[{label:'Thành công',data:pd.map(r=>r.ok),backgroundColor:CSS('--ok'),borderRadius:4},
+    {label:'Không thành công',data:pd.map(r=>r.trips-r.ok),backgroundColor:CSS('--bad'),borderRadius:4}]},options:{scales:{x:{stacked:true,grid:{display:false}},y:{stacked:true,ticks:{precision:0}}}}});
+  chart('c-dist',{type:'bar',data:{labels:pd.map(r=>r.day.slice(5)),datasets:[{label:'Quãng đường (m)',data:pd.map(r=>+r.distance_m.toFixed(2)),backgroundColor:CSS('--acc'),borderRadius:4}]},options:{plugins:{legend:{display:false}},scales:{x:{grid:{display:false}}}}});
+  const mx=Math.max(...m.by_state.map(r=>r.n),1);
+  $('bystate').innerHTML=m.by_state.map(r=>{const t=/ARRIVED|MISSION_DONE|ok/.test(r.state)?'--ok':tone(r.state)==='bad'?'--bad':'--warn';
+    return `<div class="row"><span>${esc(vi(r.state))}</span><div class="hbar"><b style="left:0;width:${100*r.n/mx}%;background:${CSS(t)}"></b></div><b class="num" style="text-align:right">${r.n}</b></div>`}).join('')||'<span class="dim">Chưa có dữ liệu</span>'}
+
+/* ================= nang ha ================= */
+async function loadLift(){const L=await j('/api/lift?limit=300');
+  const up=L.filter(r=>/UP/.test(r.action)),dn=L.filter(r=>/DOWN/.test(r.action)),bad=L.filter(r=>!r.ok);
+  const avg=a=>a.length?(a.reduce((s,r)=>s+(r.duration_s||0),0)/a.length).toFixed(2)+' s':'—';
+  kpis($('lk'),[['Tổng lần',L.length],['Đạt',L.length-bad.length,'c-ok'],['Lỗi',bad.length,bad.length?'c-bad':''],['Nâng TB',avg(up)],['Hạ TB',avg(dn)],['Vị trí sau lần cuối',L.length?L[0].pos_after??'—':'—']]);
+  const R=[...L].reverse();
+  chart('c-lift',{type:'bar',data:{labels:R.map((r,i)=>i+1),datasets:[{label:'Nâng',data:R.map(r=>/UP/.test(r.action)&&r.ok?r.duration_s:null),backgroundColor:CSS('--acc'),borderRadius:3},
+    {label:'Hạ',data:R.map(r=>/DOWN/.test(r.action)&&r.ok?r.duration_s:null),backgroundColor:CSS('--vio'),borderRadius:3},
+    {label:'Lỗi',data:R.map(r=>!r.ok?r.duration_s:null),backgroundColor:CSS('--bad'),borderRadius:3}]},options:{scales:{x:{stacked:true,grid:{display:false},ticks:{maxTicksLimit:20}},y:{stacked:true,min:0}}}});
+  $('lifts').innerHTML='<tr><th>Thời gian</th><th>Hành động</th><th>Bước</th><th>Tốc độ</th><th>Thời lượng</th><th>Vị trí sau</th><th>Kết quả</th><th>Ghi chú</th></tr>'+
+    L.map(r=>`<tr><td>${fmt(r.ts)}</td><td>${esc(r.action)}</td><td class="num">${r.steps??'—'}</td><td class="num">${r.sps??'—'}</td><td class="num">${r.duration_s!=null?r.duration_s+' s':'—'}</td>
+    <td class="num">${r.pos_after??'—'}</td><td><span class="badge ${r.ok?'ok':'bad'}">${r.ok?'ĐẠT':'LỖI'}</span></td><td class="muted">${esc(r.note)}${r.trip_id?' · chuyến '+r.trip_id:''}</td></tr>`).join('')}
+
+/* ================= su kien ================= */
+async function loadEvents(){const k=$('evk').value,e=await j('/api/events?limit=500'+(k?'&kind='+k:''));
+  $('events').innerHTML='<tr><th style="width:170px">Thời gian</th><th style="width:120px">Loại</th><th>Chi tiết</th><th style="width:70px">Chuyến</th></tr>'+
+  e.map(r=>`<tr><td class="num muted">${fmt(r.ts)}</td><td><span class="badge ${EVT[r.kind]==='dim'?'info':EVT[r.kind]||'info'}">${esc(EVN[r.kind]||r.kind)}</span></td><td>${esc(r.detail)}</td>
+  <td>${r.trip_id?`<a href="#trips/${r.trip_id}" style="color:var(--info)">#${r.trip_id}</a>`:''}</td></tr>`).join('')}
+
+/* ================= hang hoa ================= */
+async function loadItems(){const it=await j('/api/items');
+  $('items').innerHTML='<tr><th>Mã</th><th>Tên</th><th>Kho đích</th><th></th></tr>'+(it.map(r=>`<tr><td><b>${esc(r.code)}</b></td><td>${esc(r.name)}</td><td>${esc(r.warehouse)}</td><td style="text-align:right"><button class="btn sm" onclick="delItem('${esc(r.code)}')">Xóa</button></td></tr>`).join('')||'<tr><td colspan="4" class="dim">Chưa có hàng</td></tr>')}
+async function addItem(){const d={code:$('ic').value,name:$('in').value,warehouse:$('iw').value};
+  const r=await j('/api/items',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});
+  if(r.error)alert(r.error);else{['ic','in','iw'].forEach(i=>$(i).value='');loadItems();loadRoute()}}
+async function delItem(c){if(confirm('Xóa '+c+'?')){await j('/api/items/'+encodeURIComponent(c),{method:'DELETE'});loadItems();loadRoute()}}
+
+/* ================= dung khan ================= */
+async function estop(){await j('/api/estop',{method:'POST'});status()}
+
+/* ================= khoi dong ================= */
+(async()=>{try{META=Object.assign(META,await j('/api/meta'))}catch(e){}
+  initRT();await status();loadRoute();
+  const h=location.hash.slice(1).split('/');show(h[0]||'ov',false);if(h[0]==='trips'&&h[1])openTrip(+h[1]);
+  setInterval(status,1000);setInterval(()=>{if(PAGE==='ov')loadOverview();else if(PAGE==='mission')loadMission();else if(!['trips','items'].includes(PAGE))refreshPage()},5000)})();
+if(location.search.includes('shot')){const im=new Image();im.src='/_delay?ms=3500';document.body.appendChild(im)}
+</script>
+</body>
+</html>

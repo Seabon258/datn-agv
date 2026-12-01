@@ -1,0 +1,14 @@
+# systemd (he thong) - can sudo. Nhan lenh tu dashboard -> chuong trinh xe (xe tu kiem tra an toan).
+[Unit]
+Description=AGV command client (lenh tu dashboard)
+After=agv-dashboard.service
+
+[Service]
+User=nhom6
+WorkingDirectory=/home/nhom6/agv
+ExecStart=/usr/bin/python3 -u /home/nhom6/agv/command_client.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

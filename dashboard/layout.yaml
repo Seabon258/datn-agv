@@ -1,0 +1,19 @@
+# So do SA BAN (minh hoa, KHONG phai ban do do dac). Toa do tuong doi 0..100 (x sang phai, y xuong duoi).
+# Ten tram phai trung voi station_map.yaml. Sua toa do cho giong sa ban that.
+nodes:
+  HOME:   {x: 8,  y: 85}
+  PICKUP: {x: 30, y: 85}
+  J1:     {x: 55, y: 85, junction: true}
+  ZONE_A: {x: 55, y: 15}
+  ZONE_B: {x: 92, y: 85}
+  J2:     {x: 55, y: 50, junction: true}
+  ZONE_C: {x: 30, y: 50}
+  ZONE_D: {x: 80, y: 50}
+edges:
+  - [HOME, PICKUP]
+  - [PICKUP, J1]
+  - [J1, ZONE_B]
+  - [J1, J2]
+  - [J2, ZONE_A]
+  - [J2, ZONE_C]
+  - [J2, ZONE_D]

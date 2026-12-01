@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Giám sát AGV</title>
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">AGV <span id="rid">agv01</span></div>
+  <div id="conn" class="pill off">ĐANG KẾT NỐI…</div>
+  <nav id="nav">
+    <a href="#tong-quan" data-p="tong-quan">Tổng quan</a>
+    <a href="#sa-ban" data-p="sa-ban">Sa bàn</a>
+    <a href="#realtime" data-p="realtime">Realtime</a>
+    <a href="#don-hang" data-p="don-hang">Đơn hàng</a>
+    <a href="#su-kien" data-p="su-kien">Sự kiện <b id="evbadge" class="badge" hidden>0</b></a>
+    <a href="#dieu-khien" data-p="dieu-khien">Điều khiển</a>
+    <a href="#danh-gia" data-p="danh-gia">Đánh giá</a>
+    <a href="#cai-dat" data-p="cai-dat">Cài đặt</a>
+  </nav>
+  <div class="user"><span id="who">chưa đăng nhập</span> <button id="loginbtn" class="ghost">Đăng nhập</button></div>
+</header>
+<div id="toasts"></div>
+
+<main>
+<!-- ================= TONG QUAN ================= -->
+<section class="page" id="p-tong-quan">
+  <div id="bigstate" class="bigstate gray"><div class="lbl">TRẠNG THÁI</div><div id="bs-state" class="val">MẤT KẾT NỐI</div><div id="bs-sub" class="sub">-</div></div>
+  <div class="grid">
+    <div class="card"><h2>Nhiệm vụ</h2><dl class="kv" id="kv-mission"></dl></div>
+    <div class="card"><h2>Chuyển động</h2><dl class="kv" id="kv-motion"></dl></div>
+    <div class="card"><h2>Nâng hạ</h2><dl class="kv" id="kv-lift"></dl></div>
+    <div class="card"><h2>Sức khỏe cảm biến</h2><div id="health" class="health"></div></div>
+    <div class="card"><h2>Hệ thống</h2><dl class="kv" id="kv-sys"></dl></div>
+    <div class="card"><h2>Cảnh báo gần nhất</h2><div id="lastwarn" class="list"></div></div>
+  </div>
+</section>
+
+<!-- ================= SA BAN ================= -->
+<section class="page" id="p-sa-ban">
+  <div class="card"><h2>Sơ đồ sa bàn <small>(minh họa theo layout.yaml, trạm theo station_map.yaml)</small></h2>
+    <svg id="map" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="legend"><span><i class="dot cur"></i>trạm hiện tại</span><span><i class="dot tgt"></i>trạm đích</span><span><i class="dot st"></i>trạm</span><span><i class="dot jn"></i>ngã rẽ</span></div>
+  </div>
+  <div class="card"><h2>Loại hàng → khu</h2><div id="routing" class="list"></div></div>
+</section>
+
+<!-- ================= REALTIME ================= -->
+<section class="page" id="p-realtime">
+  <div class="grid charts">
+    <div class="card"><h2>Lệch line (cm) <button class="mini" data-png="c-lat">PNG</button></h2><canvas id="c-lat"></canvas></div>
+    <div class="card"><h2>Vận tốc (m/s) <button class="mini" data-png="c-vel">PNG</button></h2><canvas id="c-vel"></canvas></div>
+    <div class="card"><h2>RPM 4 bánh <button class="mini" data-png="c-rpm">PNG</button></h2><canvas id="c-rpm"></canvas></div>
+    <div class="card"><h2>Vật cản gần nhất (m) <button class="mini" data-png="c-obs">PNG</button></h2><canvas id="c-obs"></canvas></div>
+    <div class="card"><h2>Nhiệt độ CPU (°C) <button class="mini" data-png="c-tmp">PNG</button></h2><canvas id="c-tmp"></canvas></div>
+    <div class="card"><h2>FPS camera <button class="mini" data-png="c-fps">PNG</button></h2><canvas id="c-fps"></canvas></div>
+  </div>
+  <p class="muted">Cửa sổ 60 giây gần nhất. Khi mất kết nối, biểu đồ dừng cập nhật (không vẽ số cũ như số mới).</p>
+</section>
+
+<!-- ================= DON HANG ================= -->
+<section class="page" id="p-don-hang">
+  <div class="card"><h2>Đơn vận chuyển
+    <select id="of-status"><option value="">mọi trạng thái</option><option>PENDING</option><option>PICKING</option><option>DELIVERING</option><option>DONE</option><option>FAILED</option><option>CANCELLED</option></select>
+    <select id="of-zone"><option value="">mọi khu</option><option>ZONE_A</option><option>ZONE_B</option><option>ZONE_C</option><option>ZONE_D</option></select></h2>
+    <div class="scroll"><table id="orders"></table></div></div>
+  <div class="card" id="order-detail" hidden><h2 id="od-title">Đơn</h2><div class="grid2"><div id="od-info"></div><div id="od-photo"></div></div><div id="od-tl" class="timeline"></div></div>
+</section>
+
+<!-- ================= SU KIEN ================= -->
+<section class="page" id="p-su-kien">
+  <div class="card"><h2>Sự kiện &amp; cảnh báo
+    <select id="ef-sev"><option value="">mọi mức</option><option value="WARNING">từ CẢNH BÁO trở lên</option><option value="ERROR">từ LỖI trở lên</option><option value="CRITICAL">NGHIÊM TRỌNG</option></select>
+    <button class="mini" id="notify-btn">Bật thông báo trình duyệt</button></h2>
+    <div class="scroll tall"><table id="events"></table></div></div>
+</section>
+
+<!-- ================= DIEU KHIEN ================= -->
+<section class="page" id="p-dieu-khien">
+  <div class="warnbox">⚠ Nút DỪNG trên web <b>KHÔNG thay thế</b> nút E-STOP phần cứng trên xe. Mọi lệnh chỉ là <b>yêu cầu</b>: xe tự kiểm tra an toàn và có thể từ chối.</div>
+  <div id="need-login" class="card"><h2>Cần đăng nhập</h2><p>Đăng nhập (vai trò operator hoặc admin) để điều khiển xe.</p><button onclick="openLogin()">Đăng nhập</button></div>
+  <div id="ctl" hidden class="grid">
+    <div class="card"><h2>Nhiệm vụ</h2>
+      <label>Loại hàng <select id="ct-cargo"><option value="qr">Tự đọc QR</option><option value="1">1 → khu A</option><option value="2">2 → khu B</option><option value="3">3 → khu C</option><option value="4">4 → khu D</option></select></label>
+      <label class="chk"><input type="checkbox" id="ct-nolift"> Không nâng (thử lộ trình)</label>
+      <div class="btns"><button class="go" data-cmd="START">▶ BẮT ĐẦU</button><button data-cmd="PAUSE">⏸ Tạm dừng</button><button data-cmd="RESUME">⏯ Chạy tiếp</button>
+        <button class="stop" data-cmd="STOP">■ DỪNG</button><button data-cmd="GO_HOME">⌂ Về HOME</button></div></div>
+    <div class="card"><h2>Nâng hạ (chỉ khi xe đứng yên)</h2><div class="btns"><button data-cmd="LIFT_UP">▲ Nâng</button><button data-cmd="LIFT_DOWN">▼ Hạ</button><button data-cmd="LIFT_HOME">⟲ Về gốc</button></div>
+      <h2 style="margin-top:14px">Lỗi</h2><div class="btns"><button data-cmd="RESET_ERROR">Xóa lỗi</button></div></div>
+    <div class="card wide"><h2>Lệnh đã gửi (kết quả từ xe)</h2><div class="scroll"><table id="cmds"></table></div></div>
+  </div>
+</section>
+
+<!-- ================= DANH GIA ================= -->
+<section class="page" id="p-danh-gia">
+  <div class="grid">
+    <div class="card"><h2>Nhập sai số dừng (đo bằng thước)</h2>
+      <label>Trạm <select id="sm-station"></select></label><label>Sai số (mm, + là dừng quá) <input id="sm-err" type="number" step="0.5"></label>
+      <label>Ghi chú <input id="sm-note"></label><button onclick="addStop()">Lưu số đo</button><div id="sm-msg" class="muted"></div>
+      <div class="scroll short"><table id="stops"></table></div></div>
+    <div class="card"><h2>Tổng hợp số đo</h2><dl class="kv" id="kv-metrics"></dl></div>
+    <div class="card wide"><h2>Bảng tiêu chí C1–C10 <small>(mục tiêu sửa trong targets.yaml; chưa có dữ liệu hiển thị "chưa đo")</small></h2><table id="evaltbl"></table></div>
+    <div class="card wide"><h2>Xuất dữ liệu cho báo cáo</h2>
+      <div class="btns"><a class="btn" href="/api/export/telemetry.csv">Telemetry CSV</a><a class="btn" href="/api/export/events.csv">Sự kiện CSV</a><a class="btn" href="/api/export/orders.csv">Đơn hàng CSV</a>
+        <a class="btn" href="/api/export/metrics.csv">Tiêu chí CSV</a><a class="btn" href="/api/export/lift.csv">Nâng hạ CSV</a><a class="btn" href="/api/export/commands.csv">Lệnh CSV</a><a class="btn" href="/api/export/stop_measurements.csv">Sai số dừng CSV</a>
+        <button onclick="exportAll()">Lưu tất cả vào report_assets/</button><button onclick="saveAllCharts()">Lưu PNG mọi biểu đồ</button></div><div id="ex-msg" class="muted"></div></div>
+  </div>
+</section>
+
+<!-- ================= CAI DAT ================= -->
+<section class="page" id="p-cai-dat">
+  <div class="grid">
+    <div class="card"><h2>Hệ thống</h2><dl class="kv" id="kv-system"></dl></div>
+    <div class="card"><h2>Đồng bộ Firebase</h2><dl class="kv" id="kv-fb"></dl></div>
+    <div class="card"><h2>Đổi mật khẩu</h2><label>Mật khẩu cũ <input id="pw-old" type="password"></label><label>Mật khẩu mới <input id="pw-new" type="password"></label><button onclick="changePw()">Đổi</button><div id="pw-msg" class="muted"></div></div>
+    <div class="card" id="users-card" hidden><h2>Tài khoản (admin)</h2><table id="users"></table>
+      <label>Tên <input id="u-name"></label><label>Mật khẩu <input id="u-pw" type="password"></label><label>Vai trò <select id="u-role"><option>operator</option><option>admin</option></select></label><button onclick="addUser()">Thêm</button><div id="u-msg" class="muted"></div></div>
+  </div>
+</section>
+</main>
+
+<dialog id="login"><form method="dialog" id="loginform"><h2>Đăng nhập</h2><label>Tên <input id="lg-user" autocomplete="username"></label>
+  <label>Mật khẩu <input id="lg-pw" type="password" autocomplete="current-password"></label><div id="lg-msg" class="err"></div>
+  <div class="btns"><button type="submit" class="go">Đăng nhập</button><button type="button" onclick="login.close()">Đóng</button></div>
+  <p class="muted small">Chưa có tài khoản: chạy <code>python3 scripts/create_admin.py admin</code> trên Pi.</p></form></dialog>
+<dialog id="confirm"><form method="dialog"><h2 id="cf-title">Xác nhận</h2><p id="cf-text"></p><div class="btns"><button value="ok" class="go">Gửi lệnh</button><button value="no">Hủy</button></div></form></dialog>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

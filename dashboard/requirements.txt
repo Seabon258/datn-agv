@@ -1,0 +1,14 @@
+# Dashboard giam sat AGV (FastAPI + SQLite + WebSocket + Firebase). Python >= 3.10
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlmodel==0.0.22
+pydantic==2.10.4
+python-dotenv==1.0.1
+argon2-cffi==23.1.0
+itsdangerous==2.2.0
+firebase-admin==6.6.0
+psutil==6.1.1
+pyyaml==6.0.2
+httpx==0.28.1
+python-multipart==0.0.20
+pytest==8.3.4

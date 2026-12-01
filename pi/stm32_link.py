@@ -10,7 +10,10 @@ Dung:
 An toan: neu chuong trinh khong goi set_speed()/set_pwm() trong HOLD_S giay,
 link tu gui STOP. STM32 cung tu dung neu khong nhan khung nao trong 300 ms.
 """
+import fcntl
+import os
 import struct
+import sys
 import threading
 import time
 
@@ -34,6 +37,24 @@ FRAME_FLIP = False   # 2026-11-19: firmware da doi dau xe = phia M1, M2, khong c
 
 SEND_PERIOD_S = 0.05                   # gui lenh 20 Hz (firmware tu dung sau 300 ms)
 HOLD_S = 0.25                          # lenh cu qua thoi gian nay -> gui STOP
+# Chi 1 chuong trinh duoc mo UART STM32 (main.py, lift_test.py, teleop.py...): 2 chuong trinh cung gui lenh -> xung dot
+LOCK_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.stm32.lock')
+
+
+def _take_lock():
+    f = open(LOCK_PATH, 'a+')
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.seek(0)
+        who = f.read().strip() or '?'
+        f.close()
+        raise RuntimeError('Cong STM32 dang duoc chuong trinh khac dung (%s) - tat no truoc' % who)
+    f.seek(0)
+    f.truncate()
+    f.write('pid %d: %s' % (os.getpid(), ' '.join(os.path.basename(a) for a in sys.argv[:3])))
+    f.flush()
+    return f
 
 
 def crc16(data, crc=0xFFFF):
@@ -99,7 +120,12 @@ class Stm32Link:
     def __init__(self, port='/dev/serial0', baud=460800, on_telem=None):
         if serial is None:
             raise RuntimeError('Chua cai pyserial: sudo apt install python3-serial')
-        self.ser = serial.Serial(port, baud, timeout=0.02)
+        self._lockf = _take_lock()
+        try:
+            self.ser = serial.Serial(port, baud, timeout=0.02)
+        except Exception:
+            self._lockf.close()
+            raise
         self.on_telem = on_telem
         self.telem = None
         self.telem_time = 0.0
@@ -136,6 +162,8 @@ class Stm32Link:
 
     # ----- nang ha -----
     def lift_move(self, steps_up, sps=1600):
+        # lift dang chay toi khoang nay: lenh banh qua han -> gui VAN TOC 0 thay vi STOP (STOP firmware = dung CA lift)
+        self._lift_until = time.monotonic() + abs(int(steps_up)) / max(1.0, float(sps)) + 1.5
         self._send(CMD_LIFT_MOVE, struct.pack('<iH', int(steps_up), int(sps)))
 
     def lift_home(self, sps=1600):
@@ -145,24 +173,35 @@ class Stm32Link:
     def _set_repeat(self, cmd, payload):
         with self._lock:
             self._cmd = (cmd, payload)
-            self._cmd_time = time.time()
+            self._cmd_time = time.monotonic()
         self._send(cmd, payload)
 
     def _send(self, cmd, payload=b''):
-        self.ser.write(build_frame(cmd, payload))
+        # 2 luong (chuong trinh chinh + _tx_loop) cung ghi cong: phai KHOA, khong thi 2 khung chen byte -> sai CRC -> firmware
+        # bo khung (vd lenh nang/ha bi mat)
+        if not hasattr(self, '_wlock'):
+            self._wlock = threading.Lock()
+        with self._wlock:
+            self.ser.write(build_frame(cmd, payload))
 
     def _tx_loop(self):
         while self._run:
             time.sleep(SEND_PERIOD_S)
             with self._lock:
-                cmd, age = self._cmd, time.time() - self._cmd_time
+                cmd, age = self._cmd, time.monotonic() - self._cmd_time
             try:
                 if cmd is None:
                     self._send(CMD_PING)
                 elif age > HOLD_S:              # chuong trinh chinh khong cap nhat -> dung
-                    with self._lock:
-                        self._cmd = None
-                    self._send(CMD_STOP)
+                    lift_on = (self.telem or {}).get('lift_busy') or time.monotonic() < getattr(self, '_lift_until', 0.0)
+                    if lift_on:
+                        # dang NANG/HA: banh dung bang lenh van toc 0 (van an toan), KHONG gui STOP (se cat lift giua chung:
+                        # chuyen 99 ha duoc 3694/6400 buoc khi vong Pi khung > 0.25 s). Pi chet han -> firmware tu dung sau 300 ms
+                        self._send(CMD_BODY, struct.pack('<3hB', 0, 0, 0, 0))
+                    else:
+                        with self._lock:
+                            self._cmd = None
+                        self._send(CMD_STOP)
                 else:
                     self._send(*cmd)
             except (OSError, serial.SerialException):
@@ -179,7 +218,7 @@ class Stm32Link:
                 if cmd == CMD_TELEM:
                     t = parse_telem(payload)
                     if t:
-                        self.telem, self.telem_time = t, time.time()
+                        self.telem, self.telem_time = t, time.monotonic()
                         if self.on_telem:
                             self.on_telem(t)
 
@@ -190,6 +229,7 @@ class Stm32Link:
             self._run = False
             time.sleep(0.1)
             self.ser.close()
+            self._lockf.close()                   # nha khoa cong (process chet thi OS tu nha)
 
 
 def _clamp16(x):
@@ -198,14 +238,13 @@ def _clamp16(x):
 
 if __name__ == '__main__':
     # Thu nhanh: in telemetry. Banh KE LEN truoc khi dung tham so --spin.
-    import sys
     port = sys.argv[1] if len(sys.argv) > 1 else '/dev/serial0'
     link = Stm32Link(port)
     spin = '--spin' in sys.argv
     try:
-        t0 = time.time()
+        t0 = time.monotonic()
         while True:
-            if spin and time.time() - t0 < 3:
+            if spin and time.monotonic() - t0 < 3:
                 link.set_speed([800, 800, 800, 800])
             elif spin:
                 link.stop()

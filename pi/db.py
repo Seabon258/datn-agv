@@ -53,6 +53,29 @@ CREATE TABLE IF NOT EXISTS commands (
     cmd         TEXT NOT NULL,             -- estop | start | resume ... (dashboard -> robot)
     done        INTEGER DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS telemetry (       -- mau trang thai ~2 lan/s trong moi chuyen (bieu do chi tiet chuyen)
+    trip_id     INTEGER NOT NULL,
+    ts          REAL NOT NULL,
+    state       TEXT,
+    vx          REAL, vy REAL, wz REAL,         -- lenh van toc (xung/s)
+    line_err    REAL,                           -- lech line -1..1 (NULL = mat line)
+    front_mm    REAL,                           -- vat gan nhat phia truoc (mm, NULL = khong co)
+    zone        TEXT,                           -- CLEAR | SLOW | STOP
+    battery_v   REAL, heading REAL, fps REAL, lift_pos INTEGER,
+    x_mm        REAL, y_mm REAL                 -- odometry (bo nho duong)
+);
+CREATE TABLE IF NOT EXISTS lift_log (        -- moi lan nang / ha
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts          REAL NOT NULL,
+    action      TEXT NOT NULL,                  -- LIFT_UP | LIFT_DOWN | TEST_UP | TEST_DOWN
+    steps       INTEGER, sps INTEGER, duration_s REAL,
+    ok          INTEGER DEFAULT 1,
+    pos_after   INTEGER,
+    note        TEXT DEFAULT '',
+    trip_id     INTEGER
+);
+CREATE INDEX IF NOT EXISTS tel_trip ON telemetry(trip_id, ts);
+CREATE INDEX IF NOT EXISTS ev_trip ON events(trip_id);
 CREATE INDEX IF NOT EXISTS ev_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS bat_ts ON battery_log(ts);
 """
@@ -77,6 +100,13 @@ class AgvDB:
         self.con.row_factory = sqlite3.Row
         self.con.execute('PRAGMA journal_mode=WAL')
         self.con.executescript(SCHEMA)
+        # them cot cho bang trips cu (DB da co du lieu): chi so tung chuyen
+        have = {r[1] for r in self.con.execute('PRAGMA table_info(trips)')}
+        for col, typ in (('state', 'TEXT'), ('duration_s', 'REAL'), ('max_speed', 'REAL'), ('avg_speed', 'REAL'),
+                         ('n_obstacle', 'INTEGER'), ('n_detour', 'INTEGER'), ('n_line_lost', 'INTEGER'),
+                         ('video', 'TEXT'), ('mem_png', 'TEXT'), ('loaded', 'INTEGER')):
+            if col not in have:
+                self.con.execute('ALTER TABLE trips ADD COLUMN %s %s' % (col, typ))
         self.con.commit()
 
     # ----- hang hoa -----
@@ -113,6 +143,82 @@ class AgvDB:
 
     def trips(self, limit=50):
         return [dict(r) for r in self.con.execute('SELECT * FROM trips ORDER BY id DESC LIMIT ?', (limit,))]
+
+    def finish_trip_meta(self, trip_id, **meta):
+        """Ghi chi so cuoi chuyen (state, duration_s, max_speed, avg_speed, video, mem_png, loaded); dem su kien tu bang events."""
+        c = self.con
+        cnt = lambda q: c.execute('SELECT COUNT(*) FROM events WHERE trip_id=? AND ' + q, (trip_id,)).fetchone()[0]
+        meta.setdefault('n_obstacle', cnt("kind='obstacle' AND detail LIKE 'VAT CAN%'"))
+        meta.setdefault('n_detour', cnt("kind='obstacle' AND (detail LIKE 'QUY DAO NE%' OR detail LIKE '%NE ve%')"))
+        meta.setdefault('n_line_lost', cnt("kind='line_lost' OR (kind='info' AND detail LIKE 'mat line%')"))
+        cols = [k for k in meta if k in ('state', 'duration_s', 'max_speed', 'avg_speed', 'n_obstacle', 'n_detour',
+                                          'n_line_lost', 'video', 'mem_png', 'loaded')]
+        if cols:
+            c.execute('UPDATE trips SET %s WHERE id=?' % ', '.join('%s=?' % k for k in cols), [meta[k] for k in cols] + [trip_id])
+            c.commit()
+
+    def trip(self, trip_id):
+        r = self.con.execute('SELECT * FROM trips WHERE id=?', (trip_id,)).fetchone()
+        return dict(r) if r else None
+
+    # ----- telemetry (bieu do chi tiet chuyen) -----
+    def log_telem(self, trip_id, **v):
+        cols = ('state', 'vx', 'vy', 'wz', 'line_err', 'front_mm', 'zone', 'battery_v', 'heading', 'fps', 'lift_pos', 'x_mm', 'y_mm')
+        self.con.execute('INSERT INTO telemetry(trip_id,ts,%s) VALUES(?,?,%s)' % (','.join(cols), ','.join('?' * len(cols))),
+                         [trip_id, time.time()] + [v.get(k) for k in cols])
+        self.con.commit()
+
+    def telemetry(self, trip_id):
+        return [dict(r) for r in self.con.execute('SELECT * FROM telemetry WHERE trip_id=? ORDER BY ts', (trip_id,))]
+
+    def trip_events(self, trip_id):
+        return [dict(r) for r in self.con.execute('SELECT * FROM events WHERE trip_id=? ORDER BY ts', (trip_id,))]
+
+    # ----- nang ha -----
+    def log_lift(self, action, steps=None, sps=None, duration_s=None, ok=True, pos_after=None, note='', trip_id=None):
+        self.con.execute('INSERT INTO lift_log(ts,action,steps,sps,duration_s,ok,pos_after,note,trip_id) VALUES(?,?,?,?,?,?,?,?,?)',
+                         (time.time(), action, steps, sps, duration_s, 1 if ok else 0, pos_after, note, trip_id))
+        self.con.commit()
+
+    def lift_log(self, limit=200):
+        return [dict(r) for r in self.con.execute('SELECT * FROM lift_log ORDER BY id DESC LIMIT ?', (limit,))]
+
+    # ----- thong ke -----
+    def stats(self, days=30):
+        c = self.con
+        since = time.time() - days * 86400
+        rows = [dict(r) for r in c.execute('SELECT * FROM trips WHERE start_ts>? ORDER BY id', (since,))]
+        done = [r for r in rows if r['result'] != 'running']
+        ok = [r for r in done if r['result'] == 'ok']
+        by_state = {}
+        for r in done:
+            k = r.get('state') or r['result']
+            by_state[k] = by_state.get(k, 0) + 1
+        per_day = {}
+        for r in rows:
+            d = time.strftime('%Y-%m-%d', time.localtime(r['start_ts']))
+            e = per_day.setdefault(d, {'day': d, 'trips': 0, 'ok': 0, 'distance_m': 0.0})
+            e['trips'] += 1
+            e['ok'] += r['result'] == 'ok'
+            e['distance_m'] += r['distance_m'] or 0.0
+        ev = lambda q: c.execute('SELECT COUNT(*) FROM events WHERE ts>? AND ' + q, (since,)).fetchone()[0]
+        n_plan = ev("kind='obstacle' AND (detail LIKE 'QUY DAO NE%' OR detail LIKE '%NE ve%')")
+        n_rejoin = ev("kind='obstacle' AND (detail LIKE 'NHAP LAI LINE%' OR detail LIKE 'da qua vat%')")
+        n_lift = c.execute('SELECT COUNT(*), COALESCE(SUM(ok),0) FROM lift_log WHERE ts>?', (since,)).fetchone()
+        speeds = [r['max_speed'] for r in done if r.get('max_speed')]
+        return {
+            'days': days, 'trips': len(rows), 'done': len(done), 'ok': len(ok),
+            'success_rate': round(100.0 * len(ok) / len(done), 1) if done else None,
+            'distance_m': round(sum(r['distance_m'] or 0 for r in rows), 2),
+            'run_time_s': round(sum(r['duration_s'] or ((r['end_ts'] or r['start_ts']) - r['start_ts']) for r in done), 1),
+            'max_speed': max(speeds) if speeds else None,
+            'obstacles': ev("kind='obstacle' AND detail LIKE 'VAT CAN%'"),
+            'detours_planned': n_plan, 'detours_rejoined': n_rejoin,
+            'line_lost': ev("kind='line_lost'"), 'estops': ev("kind='estop'"),
+            'lift_moves': n_lift[0], 'lift_ok': n_lift[1],
+            'by_state': sorted(({'state': k, 'n': v} for k, v in by_state.items()), key=lambda x: -x['n']),
+            'per_day': sorted(per_day.values(), key=lambda x: x['day']),
+        }
 
     # ----- su co / nhat ky -----
     def event(self, kind, detail='', trip_id=None):

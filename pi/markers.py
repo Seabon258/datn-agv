@@ -53,8 +53,10 @@ class MarkerDetector:
             side = float(np.mean([np.linalg.norm(p[k] - p[(k + 1) % 4]) for k in range(4)]))
             if side < self.cfg.get('min_side_px', 12):
                 continue
+            # rot: goc canh TREN cua ma trong anh (do, 0 = ma "xuoi"). Xe di NGUOC chieu thi thay ma xoay ~180 do
+            rot = float(np.degrees(np.arctan2(p[1][1] - p[0][1], p[1][0] - p[0][0])))
             out.append({'id': int(i), 'cx': float(p[:, 0].mean() / w), 'cy': float(p[:, 1].mean() / h),
-                        'size': side / w})
+                        'size': side / w, 'rot': rot})
         return out
 
     def update(self, frame):
@@ -83,6 +85,12 @@ class MarkerDetector:
                     self.locked.discard(i)
                     self.absent.pop(i, None)
         return confirmed
+
+    def reset(self, keep=()):
+        """Quen het ma da xac nhan/khoa (tru `keep`): ma con trong anh se duoc xac nhan LAI sau confirm_frames."""
+        self.locked = {i for i in self.locked if i in keep}
+        self.absent = {i: v for i, v in self.absent.items() if i in keep}
+        self.streak = {i: v for i, v in self.streak.items() if i in keep}
 
     def lock(self, marker_id):
         self.locked.add(marker_id)

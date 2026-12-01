@@ -25,6 +25,10 @@ static void set_rate(float sps)
 /* cong tac dong xuong GND -> muc thap = cham */
 static uint8_t limit_hit(int8_t d)
 {
+#if !LIFT_USE_LIMITS
+  (void)d;
+  return 0;                           /* khong lap cong tac: chan tha noi -> bo qua */
+#endif
   if (d == LIFT_DIR_UP)
     return HAL_GPIO_ReadPin(LIMIT_TOP_GPIO_Port, LIMIT_TOP_Pin) == GPIO_PIN_RESET;
   return HAL_GPIO_ReadPin(LIMIT_BOT_GPIO_Port, LIMIT_BOT_Pin) == GPIO_PIN_RESET;
@@ -77,6 +81,10 @@ void Lift_Stop(void)
 void Lift_Home(float sps, float accel_sps2)
 {
   int8_t down = (int8_t)-LIFT_DIR_UP;
+#if !LIFT_USE_LIMITS
+  (void)down; (void)sps; (void)accel_sps2;
+  return;                                     /* khong co cong tac BOT: ve goc se dam day -> khong lam */
+#endif
   homed = 0;
   if (limit_hit(down)) {                      /* dang nam o goc san */
     Lift_Stop();
@@ -100,8 +108,11 @@ void Lift_Tick1ms(void)
     homing = 0;                               /* het buoc ma chua cham BOT -> ve goc that bai */
     return;
   }
-  if (limit_hit(dir)) {
+  static uint16_t hit_ms = 0;                 /* loc nhieu: cong tac phai cham LIEN TUC LIMIT_DEBOUNCE_MS */
+  hit_ms = limit_hit(dir) ? (uint16_t)(hit_ms + 1U) : 0U;
+  if (hit_ms >= LIMIT_DEBOUNCE_MS) {
     uint8_t at_home = homing && dir == -LIFT_DIR_UP;
+    hit_ms = 0;
     Lift_Stop();
     if (at_home) {
       pos = target = 0;

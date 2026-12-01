@@ -1,0 +1,15 @@
+# Muc tieu danh gia C1..C10 (chu du an dien con so CAM KET trong de cuong; de null = "chua dat muc tieu").
+# metric: duong dan toi so do trong /api/metrics/summary ; compare: "<=" (cang nho cang tot) hoac ">=".
+# KHONG dien so do vao day - so do tu tinh tu du lieu that.
+criteria:
+  - {code: C1, name: "Sai so bam line trung binh",          metric: line_error_cm.mean,             unit: cm,  target: null, compare: "<="}
+  - {code: C1b, name: "Ti le thoi gian lech line < 3 cm",    metric: line_error_cm.pct_under_3cm,    unit: "%", target: null, compare: ">="}
+  - {code: C2, name: "Sai so dung tram (nhap tay)",          metric: stop_error_mm.mean,             unit: mm,  target: null, compare: "<="}
+  - {code: C3, name: "Do tre dung khi gap vat can",          metric: obstacle_stop_latency_ms.mean,  unit: ms,  target: null, compare: "<="}
+  - {code: C4, name: "Ti le doc QR thanh cong",              metric: qr_success_pct.pct,             unit: "%", target: null, compare: ">="}
+  - {code: C5, name: "Ti le don giao thanh cong",            metric: orders.success_pct,             unit: "%", target: null, compare: ">="}
+  - {code: C6, name: "Dong bo Firebase (so ban ghi gui)",    metric: firebase.sent,                  unit: "",  target: null, compare: ">="}
+  - {code: C7, name: "Do tre lenh web -> xe",                metric: command_latency_ms.mean,        unit: ms,  target: null, compare: "<="}
+  - {code: C8, name: "FPS camera do line",                   metric: fps_line.mean,                  unit: fps, target: null, compare: ">="}
+  - {code: C9, name: "Nhiet do CPU lon nhat",                metric: cpu_temp_c.max,                 unit: "C", target: null, compare: "<="}
+  - {code: C10, name: "Thoi gian giao 1 don trung binh",     metric: orders.duration_s.mean,         unit: s,   target: null, compare: "<="}

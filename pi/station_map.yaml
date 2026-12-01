@@ -8,13 +8,16 @@ dictionary: "DICT_4X4_50"
 
 # ---------------------------------------------------------------- 0–9: TRẠM (dừng)
 stations:
-  - {id: 0, name: HOME,     action: HOME,      note: "vị trí đỗ / bắt đầu"}
-  - {id: 1, name: PICKUP,   action: LIFT_UP,   note: "điểm lấy hàng"}
-  - {id: 5, name: ZONE_A,   action: LIFT_DOWN, cargo_type: 1}
-  - {id: 6, name: ZONE_B,   action: LIFT_DOWN, cargo_type: 2}
-  - {id: 7, name: ZONE_C,   action: LIFT_DOWN, cargo_type: 3}
-  - {id: 8, name: ZONE_D,   action: LIFT_DOWN, cargo_type: 4}
+  - {id: 0, name: HOME,     action: HOME,      stop_offset_mm: 350, before: UTURN, note: "điểm xuất phát: DÁN MÃ NGAY CẠNH TÂM XE lúc xuất phát (bên phải line theo chiều đi VỀ); tới nơi quay đầu để sẵn chuyến sau. Đường về: rẽ theo BỘ NHỚ ĐƯỜNG (odometry)"}
+  - {id: 1, name: PICKUP,   action: LIFT_UP,   stop_offset_mm: 350, dock_stop_mm: 50, before: UTURN, note: "khu lấy hàng: XOAY 180° (chưa nâng) rồi nâng. Khung sửa lại 2026-12-01: TÂM XE TRÙNG TÂM MÃ ID 1 (350 = khoảng cách lúc mã ở trigger_y)"}
+  - {id: 5, name: ZONE_A,   action: LIFT_DOWN, cargo_type: 1, stop_offset_mm: 420, dock_stop_mm: 50, after_back_mm: 300, note: "chuyen 91: chay them ~350 mm thi mui cach vat truoc 13 cm -> +7 cm (nguoi dung 2026-11-30)"}
+  - {id: 6, name: ZONE_B,   action: LIFT_DOWN, cargo_type: 2, after_back_mm: 300}
+  - {id: 7, name: ZONE_C,   action: LIFT_DOWN, cargo_type: 3, after_back_mm: 300}
+  - {id: 8, name: ZONE_D,   action: LIFT_DOWN, cargo_type: 4, after_back_mm: 300}
   # 2–4: dự phòng thêm điểm lấy hàng; 9: dự phòng (vd trạm sạc)
+  # before: UTURN      -> tới trạm: xoay 180° tại chỗ (theo gyro, tới khi thấy lại line) RỒI mới nâng/hạ
+  # after_back_mm: N   -> nâng/hạ xong: LÙI thẳng N mm (chậm; LiDAR mù phía sau -> tối đa station.back_max_mm)
+  # dock_stop_mm: N    -> riêng trạm này: lúc vào trạm chỉ dừng khi vật trong bề ngang xe cách mũi < N mm (mặc định station.approach_stop_mm)
 
 # ------------------------------------------- 10–19: BÁO TRƯỚC TRẠM (đặt trước trạm)
 # Thấy mã này: giảm về approach_speed, chuẩn bị dừng.
@@ -44,9 +47,14 @@ junctions:   # ngã ba / ngã tư: hướng đi phụ thuộc trạm đích
   - id: 35
     name: J1
     routes: {ZONE_A: left, ZONE_B: straight, ZONE_C: right, ZONE_D: right, HOME: straight, PICKUP: straight}
+    # xe di NGUOC (tu khu lay hang quay ra, xuong duoi): trai/phai dao lai -> routes_reverse.
+    # reverse_by: heading = biet xuoi/nguoc bang GYRO (huong xe so voi luc xuat phat, lech > 90 do = nguoc), KHONG theo
+    # chieu dan to ma (to ID 35 bi dan xoay 180 do 2026-12-01 lam xe re sai). Chi dung khi xe xuat phat o doan goc huong len.
+    reverse_by: heading
+    routes_reverse: {ZONE_A: right, HOME: straight}
   - id: 36
     name: J2
-    routes: {ZONE_C: left, ZONE_D: right, default: straight}
+    routes: {ZONE_A: right, ZONE_C: left, ZONE_D: right, default: straight}   # ZONE_A: luc tu khu chu U (PICKUP) quay ra
   # 33–34, 37–39: dự phòng thêm ngã rẽ
 
 # ---------------------------------------------------------- 40–49: LUẬT KHU VỰC

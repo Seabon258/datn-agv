@@ -13,3 +13,11 @@ __pycache__/
 *.db-journal
 cam.jpg
 cam_tmp.jpg
+*.db-shm
+*.db-wal
+.stm32.lock
+pi/lift_state.json
+*.demand
+*.tsbuildinfo
+*.bak_*
+pi/runs/

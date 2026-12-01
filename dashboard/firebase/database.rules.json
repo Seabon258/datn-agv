@@ -1,0 +1,21 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "agv": {
+      ".read": "auth != null",
+      "$robot": { ".write": false }
+    },
+    "orders":   { ".read": "auth != null", ".write": false },
+    "events":   { ".read": "auth != null", ".write": false },
+    "commands": {
+      "$robot": {
+        ".read": false,
+        "$cmd": {
+          ".write": "auth != null && !data.exists() && newData.hasChildren(['command'])",
+          ".validate": "newData.child('command').isString() && newData.child('command').val().matches(/^(START|PAUSE|RESUME|STOP|GO_HOME|LIFT_UP|LIFT_DOWN|LIFT_HOME|RESET_ERROR)$/)"
+        }
+      }
+    }
+  }
+}

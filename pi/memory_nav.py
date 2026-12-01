@@ -563,6 +563,11 @@ def plan_detour(mem, pose, pts_odom, geo, cfg, prefer=1):
     if cl is None:
         return None, 0, 'khong thay vat tren duong'
     s0, s1, cmin, cmax, n = cl
+    # TUONG / LAN CAN: cung cum do nhung mo rong ngang khong gioi han -> qua rong thi khong phai vat de ne
+    wide = obstacle_cluster(mem, pts_odom, s_car + geo['front'] - 50, s_car + cfg.get('detect_ahead_mm', 1500), band,
+                            max_depth=cfg.get('object_depth_max_mm', 600), max_width=4000)
+    if wide is not None and wide[3] - wide[2] > cfg.get('wall_min_width_mm', 700):
+        return None, 0, 'vat chan ngang rong %.0f mm (tuong / lan can) -> khong ne' % (wide[3] - wide[2])
     depth_min = cfg.get('object_depth_min_mm', 150)        # LiDAR chi thay MAT TRUOC vat -> gia su vat sau toi thieu
     s1 = max(s1, s0 + depth_min)
     margin = cfg.get('detour_margin_mm', 100)

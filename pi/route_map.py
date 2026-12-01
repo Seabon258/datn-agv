@@ -53,6 +53,15 @@ class RouteMap:
             add('turn', e)
         for e in d.get('junctions', []) or []:
             add('junction', e)
+        for s in d.get('stations', []):
+            if s.get('before') not in (None, 'UTURN'):
+                problems.append('tram %s: before phai la UTURN (hoac bo trong)' % s.get('name'))
+            ds = s.get('dock_stop_mm')
+            if ds is not None and not (isinstance(ds, (int, float)) and 30 <= ds <= 300):
+                problems.append('tram %s: dock_stop_mm phai la so 30-300 (mm tu mui xe)' % s.get('name'))
+            b = s.get('after_back_mm')
+            if b is not None and not (isinstance(b, (int, float)) and 0 < b <= 500):
+                problems.append('tram %s: after_back_mm phai la so 1-500 (mm, LiDAR mu phia sau)' % s.get('name'))
         for i, (kind, e) in self.by_id.items():
             if i not in KIND_RANGES[kind]:
                 problems.append('ID %d loai %s nam sai khoang %s' % (i, kind, KIND_RANGES[kind]))
@@ -61,11 +70,12 @@ class RouteMap:
             if kind == 'turn' and e.get('direction') not in ('left', 'right', 'uturn'):
                 problems.append('ma re %d: direction phai la left/right/uturn' % i)
             if kind == 'junction':
-                for name, dr in (e.get('routes') or {}).items():
-                    if name != 'default' and name not in self.stations:
-                        problems.append('nga re %d: tram "%s" khong co trong stations' % (i, name))
-                    if dr not in ('left', 'right', 'straight'):
-                        problems.append('nga re %d: huong "%s" khong hop le' % (i, dr))
+                for key in ('routes', 'routes_reverse'):
+                    for name, dr in (e.get(key) or {}).items():
+                        if name != 'default' and name not in self.stations:
+                            problems.append('nga re %d %s: tram "%s" khong co trong stations' % (i, key, name))
+                        if dr not in ('left', 'right', 'straight'):
+                            problems.append('nga re %d %s: huong "%s" khong hop le' % (i, key, dr))
         self.cargo_routing = {int(k): v for k, v in (d.get('cargo_routing') or {}).items()}
         for c, name in self.cargo_routing.items():
             if name not in self.stations:
@@ -89,16 +99,35 @@ class RouteMap:
             p.append('HOME')
         return p
 
-    def junction_dir(self, jid, target_name):
-        routes = self.by_id[int(jid)][1].get('routes') or {}
+    def junction_dir(self, jid, target_name, reverse=False):
+        """reverse=True: xe doc ma NGUOC chieu (di ve) -> bang routes_reverse; khong co bang / khong co dich -> None."""
+        e = self.by_id[int(jid)][1]
+        if reverse:
+            routes = e.get('routes_reverse')
+            if not routes:
+                return None
+            return routes.get(target_name, routes.get('default'))
+        routes = e.get('routes') or {}
         return routes.get(target_name, routes.get('default', 'straight'))
+
+    def is_reverse(self, marker_id, rot):
+        """Ma doc NGUOC chieu dan (goc trong anh lech > 90 do so voi forward_rot cua ma, mac dinh 0)."""
+        if rot is None:
+            return False
+        e = self.by_id.get(int(marker_id), (None, {}))[1] or {}
+        d = (float(rot) - float(e.get('forward_rot', 0)) + 180.0) % 360.0 - 180.0
+        return abs(d) > 90.0
 
 
 class RouteNavigator:
     """Turns confirmed marker IDs into driving directives for the current target station."""
 
-    def __init__(self, rm, plan, speed_to_cps, normal_speed_m_s=None):
+    def __init__(self, rm, plan, speed_to_cps, normal_speed_m_s=None, stop_extra_m=None):
         self.rm, self.plan, self.i = rm, list(plan), 0
+        # stop_extra_m(station) -> m: du phong khong thay ma tram -> dung them quang nay sau cho dan ma tram
+        # (de tam xe dung DUNG cho nhu khi thay ma: stop_offset - khoang cach luc trigger)
+        self.stop_extra_m = stop_extra_m or (lambda st: 0.0)
+        self.home_by_memory = False                   # line_follow bat khi co odometry: ve HOME re theo bo nho duong
         self.to_cps = speed_to_cps
         normal = normal_speed_m_s or next((e['speed'] for k, e in rm.by_id.values()
                                            if k == 'speed' and e['name'] == 'SPEED_NORMAL'), 0.15)
@@ -124,6 +153,7 @@ class RouteNavigator:
 
     def station_done(self):
         """Call after the action at the current target finished."""
+        self.station_seen = None
         self.i += 1
         self.pre_stop_at_m = None
         self.reset_speed()
@@ -143,7 +173,9 @@ class RouteNavigator:
                     'event': 'khong thay ma tram %s sau quang bao truoc -> dung theo odometry' % self.target}
         return None
 
-    def on_marker(self, mid):
+    def on_marker(self, mid, ahead_m=0.0, rot=None):
+        """ahead_m: ma dang cach tam xe bao xa (m) luc xac nhan -> cac quang 'sau ma' tinh tu CHO DAN MA.
+        rot: goc ma trong anh (markers.py) -> biet xe di XUOI hay NGUOC chieu dan ma (nga re dung bang rieng)."""
         kind, e = self.rm.kind(mid)
         tgt = self.target
         if kind is None:
@@ -151,14 +183,18 @@ class RouteNavigator:
         if kind == 'station':
             if e['name'] == tgt:
                 self.pre_stop_at_m = None
+                self.station_seen = tgt                       # da thay MA TRAM: ma bao truoc doc sau (thu tu lon) -> bo qua
                 return {'stop_at_station': int(e['id']), 'event': 'toi tram dich %s (%s)' % (tgt, e['action'])}
             return {'event': 'di qua tram %s (dich hien tai %s)' % (e['name'], tgt)}
         if kind == 'pre_station':
             st = self.rm.station_by_id[int(e['station_id'])]
+            if st['name'] == tgt and getattr(self, 'station_seen', None) == tgt:
+                return {'event': 'bao truoc tram %s doc SAU ma tram -> bo qua' % tgt}
             if st['name'] == tgt:
                 self.reset_speed()
-                self.pre_stop_at_m = self.travelled_m + float(e.get('pre_distance_m', 0.3))
-                return {'slow_for_station': int(st['id']), 'stop_after_m': float(e.get('pre_distance_m', 0.3)),
+                stop_after = ahead_m + float(e.get('pre_distance_m', 0.3)) + float(self.stop_extra_m(st))
+                self.pre_stop_at_m = self.travelled_m + stop_after
+                return {'slow_for_station': int(st['id']), 'stop_after_m': stop_after,
                         'speed_cps': self.speed_cps, 'event': 'bao truoc tram %s: cham lai' % tgt}
             return {'event': 'bao truoc tram %s (khong phai dich) -> bo qua' % st['name']}
         if kind == 'speed':
@@ -171,9 +207,15 @@ class RouteNavigator:
                     'event': '%s: chuan bi %s' % (e['name'], e['direction'])}
         if kind == 'junction':
             self.reset_speed()
-            dr = self.rm.junction_dir(mid, tgt)
+            if tgt == 'HOME' and self.home_by_memory:
+                return {'speed_cps': self.speed_cps, 'event': 'nga re %s: dich HOME -> theo BO NHO DUONG (bo qua bang ma)' % e['name']}
+            rev = self.rm.is_reverse(mid, rot)
+            dr = self.rm.junction_dir(mid, tgt, reverse=rev)
+            if dr is None:
+                return {'speed_cps': self.speed_cps,
+                        'event': 'nga re %s doc NGUOC chieu, chua co routes_reverse cho dich %s -> bo qua ma (xe tu chon theo anh)' % (e['name'], tgt)}
             return {'turn_hint': DIR[dr], 'straight_through': dr == 'straight', 'speed_cps': self.speed_cps,
-                    'event': 'nga re %s: dich %s -> %s' % (e['name'], tgt, dr)}
+                    'event': 'nga re %s%s: dich %s -> %s' % (e['name'], ' (NGUOC chieu)' if rev else '', tgt, dr)}
         if kind == 'rule':
             n = e['name']
             if n == 'NO_DETOUR_ZONE':

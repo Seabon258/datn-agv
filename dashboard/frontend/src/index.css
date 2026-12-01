@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-bg font-sans text-ink antialiased; }
+  ::selection { background: rgba(31, 111, 235, 0.20); }
+  * { scrollbar-width: thin; scrollbar-color: #cbd3de transparent; }
+  .tabular { font-variant-numeric: tabular-nums; }
+}
+@layer utilities {
+  .bg-grid {
+    background-image: linear-gradient(rgba(83, 97, 118, 0.10) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(83, 97, 118, 0.10) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .hatch {
+    background-image: repeating-linear-gradient(45deg, rgba(240, 68, 82, 0.35) 0 2px, transparent 2px 9px);
+  }
+}

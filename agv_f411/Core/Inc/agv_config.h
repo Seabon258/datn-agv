@@ -30,6 +30,11 @@
 #define LIFT_HOME_MAX_STEPS 16000   /* ve goc di toi da ~20 mm roi dung. Khi da gan cong tac + biet hanh trinh: dat = hanh trinh + 10% */
 #define LIFT_MAX_MOVE_STEPS 16000   /* lenh "l" toi da moi lan */
 #define LIFT_AUTO_DISABLE  1        /* vitme lead 2 tu ham: tat driver khi dung cho mat */
+/* Cong tac hanh trinh TOP (PA4) / BOT (PB10) tren HD3: 2026-11-30 KHONG lap (nguoi dung khong dinh lap). Chan tha noi chi co
+   pull-up trong -> nhieu khi stepper keo tai lam lift DUNG GIUA CHUNG (chuyen 89: 1591/4000, 90: 870/4000 buoc).
+   0 = bo qua cong tac (khong ve goc duoc: Lift_Home khong chay). 1 = dung cong tac, phai cham lien tuc LIMIT_DEBOUNCE_MS */
+#define LIFT_USE_LIMITS    0
+#define LIMIT_DEBOUNCE_MS  20U
 
 /* PID toc do banh - don vi: xung encoder/giay -> muc PWM. CHUA CHINH, chinh khi co xe */
 #define CTRL_PERIOD_MS     10U      /* vong PID 100 Hz */

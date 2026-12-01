@@ -1,0 +1,84 @@
+# Danh sach thi nghiem (docs/feature_fusion_experiments.md §4). Dung chung cho eval/recorder.py, eval/analyze.py.
+# repeats = so lan chay toi thieu MOI (dieu kien x phuong phap). measures = so do tay nhap vao meta.yaml (key=value).
+# Ghi them dieu kien moi: them dong vao conditions; KHONG sua ma dieu kien da co du lieu (analyze nhom theo ma).
+runs_dir: runs                     # tuong doi voi thu muc pi/ (~/agv tren Pi)
+image_hz: 10                       # luu anh JPEG 10 Hz (TN1 dung 'all' qua --rec-images all)
+queue_max: 400                     # hang doi ghi log; day -> bo mau (dem 'dropped'), KHONG bao gio cham vong dieu khien
+
+experiments:
+  TN1:
+    name: Nhan dien line cua camera
+    commitments: [C1, C8]
+    methods: [M2]                  # chi danh gia nhan dien -> 1 phuong phap chay xe la du
+    repeats: 3
+    label_frames: 80               # so khung gan nhan moi dieu kien (50-100)
+    images: all
+    measures: [lux]
+    conditions:
+      E1: {desc: "Anh sang binh thuong 500-700 lux"}
+      E2: {desc: "Anh sang yeu 100-200 lux"}
+      E3: {desc: "Anh sang manh / loa 1000-1500 lux"}
+      E4: {desc: "Bong do tren line"}
+      E5: {desc: "Che 20-30% line"}
+      E6: {desc: "Doan cong / goc 90 do"}
+      E7: {desc: "Nen khac (giay mau / hoa van duoi line)"}
+  TN2:
+    name: Phat hien vat can (LiDAR / camera / LiDAR+camera)
+    commitments: [C3]
+    methods: [M2]
+    repeats: 3
+    measures: [object, distance_m, angle_deg, moving, true_distance_mm, min_gap_mm]
+    conditions:
+      BOX: {desc: "Thung carton"}
+      PALLET: {desc: "Pallet mo hinh"}
+      LEG: {desc: "Chan ke"}
+      LOW: {desc: "Vat thap"}
+      PERSON: {desc: "Nguoi"}
+      CROSS: {desc: "Vat di chuyen ngang"}
+  TN3:
+    name: So sanh phuong phap bam line (trong tam)
+    commitments: [C1, C10]
+    methods: [M1, M2, M3]
+    repeats: 5
+    label_frames: 60
+    measures: [lux, speed_level]
+    conditions:
+      S1: {desc: "Tuyen thang + cong + goc 90, toc do 1 (cham)"}
+      S2: {desc: "Tuyen thang + cong + goc 90, toc do 2 (nhanh)"}
+  TN4:
+    name: Thich nghi khi cam bien suy giam
+    commitments: [C1]
+    methods: [M1, M2, M3]
+    repeats: 3
+    label_frames: 40
+    measures: [lux, degrade_start_m, degrade_len_cm]
+    conditions:
+      DARK: {desc: "Giam sang (E2)"}
+      GLARE: {desc: "Loa (E3)"}
+      COVER30: {desc: "Che 30% line"}
+      GAP5: {desc: "Line gay 5 cm"}
+      GAP10: {desc: "Line gay 10 cm"}
+      GAP20: {desc: "Line gay 20 cm"}
+      LENS: {desc: "Che mot phan ong kinh"}
+      STRAFE: {desc: "Nhieu odometry (di ngang)"}
+  TN5:
+    name: Van hanh kho
+    commitments: [C2, C3, C5, C10]
+    methods: [M2]
+    repeats: 3
+    measures: [load_kg, stop_error_mm, min_gap_mm, reaction_s]
+    conditions:
+      T1: {desc: "Khong vat can"}
+      T2: {desc: "Vat can co dinh"}
+      T3: {desc: "Nguoi cat ngang"}
+      T4B: {desc: "Hai vat can lien tiep (thay cho 2 robot tai giao lo)"}
+      T5: {desc: "Vat can bat ngo"}
+      T6: {desc: "Co tai (ghi load_kg)"}
+  TN6:
+    name: Van hanh lien tuc
+    commitments: [C9]
+    methods: [M2]
+    repeats: 1
+    measures: [load_kg, motor_temp_c]
+    conditions:
+      H1: {desc: "1 gio lien tuc"}

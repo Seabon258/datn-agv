@@ -1,0 +1,17 @@
+# systemd USER (khong can sudo): cp deploy/user/*.service ~/.config/systemd/user/ && systemctl --user enable --now agv-dashboard agv-commands
+[Unit]
+Description=AGV dashboard (FastAPI, cong 8000)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/home/nhom6/agv_dashboard
+Environment=PYTHONPATH=
+ExecStart=/home/nhom6/agv_dashboard/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=3
+Nice=10
+CPUQuota=40%
+
+[Install]
+WantedBy=default.target

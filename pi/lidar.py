@@ -56,8 +56,8 @@ class Lidar:
     def wait_ready(self, timeout=3.0, retries=3, log=print):
         """Cho vong quet dau tien; khong co thi DONG/MO LAI cong (toi da `retries` lan). True neu co du lieu."""
         for k in range(retries):
-            t0 = time.time()
-            while not self.scan and time.time() - t0 < timeout:
+            t0 = time.monotonic()
+            while not self.scan and time.monotonic() - t0 < timeout:
                 time.sleep(0.05)
             if self.scan:
                 return True
@@ -73,7 +73,7 @@ class Lidar:
 
     def age(self):
         """Seconds since the last complete scan (stale check: treat as no data if large)."""
-        return time.time() - self.scan_t if self.scan_t else float('inf')
+        return time.monotonic() - self.scan_t if self.scan_t else float('inf')
 
     def _run(self):
         buf = b''
@@ -111,7 +111,7 @@ class Lidar:
         self.good_packets += 1
         self.rpm = speed / 64.0
         if self._last_a is not None and s < self._last_a - 180.0:     # wrapped past 360 -> scan complete
-            now = time.time()
+            now = time.monotonic()
             if len(self._cur) >= 30:                         # bo vong qua it diem (wrap gia do goi hong)
                 self._times.append(now)
                 self._times = [t for t in self._times if now - t <= 2.0]
@@ -160,10 +160,10 @@ if __name__ == '__main__':
     import sys
     port = sys.argv[1] if len(sys.argv) > 1 else '/dev/ttyUSB0'
     lid = Lidar(port).start()
-    t0 = time.time()
+    t0 = time.monotonic()
     last_png = 0.0
     try:
-        while time.time() - t0 < float(sys.argv[2]) if len(sys.argv) > 2 else True:
+        while time.monotonic() - t0 < float(sys.argv[2]) if len(sys.argv) > 2 else True:
             time.sleep(0.5)
             sc = lid.scan
             if not sc:
@@ -173,9 +173,9 @@ if __name__ == '__main__':
                  (('0', sector_min(sc, 0, 30)), ('90', sector_min(sc, 90, 30)), ('180', sector_min(sc, 180, 30)), ('270', sector_min(sc, 270, 30)))]
             print('%.1f vong/s %3.0f rpm | %3d diem/vong | gan nhat (mm) theo huong lidar: %s | goi loi %d' % (
                 lid.scan_hz, lid.rpm, len(sc), '  '.join(f), lid.bad_packets), flush=True)
-            if time.time() - last_png > 2.0:
+            if time.monotonic() - last_png > 2.0:
                 save_plot(sc, 'lidar_scan.png')
-                last_png = time.time()
+                last_png = time.monotonic()
     except KeyboardInterrupt:
         pass
     finally:
