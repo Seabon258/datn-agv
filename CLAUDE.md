@@ -35,7 +35,7 @@ Rules:
 | Camera Module 3 (CSI, imx708, 75°) | đã gắn, chụp rõ hơn cam USB; **chưa tích hợp** vào bám line (tùy chọn) |
 | LiDAR | Camsense, mù góc gắn `mount_blind_deg [115, 245]` |
 | Laptop | thư mục repo `/home/bon/datn`. Python laptop bị ROS làm bẩn `PYTHONPATH` → luôn chạy venv dashboard bằng `env -u PYTHONPATH .venv/bin/...` |
-| GitHub | https://github.com/Seabon258/datn-agv (public, tác giả commit "bon"). Commit cuối đã push: `4f7e073` |
+| GitHub | https://github.com/Seabon258/datn-agv (public, tác giả commit "bon"). Commit cuối đã push: `e6f0999` (2026-12-01) |
 | Chụp màn hình web | Firefox snap headless: `firefox -headless -no-remote -profile ~/ffshot/prof -screenshot ~/ffshot/x.png "http://127.0.0.1:8000/?shot#trang"` (thêm `?shot` để trang chờ dữ liệu) |
 
 Kích thước xe: vùng làm việc từ tâm ngang 34 cm, dài 45 cm, LiDAR lệch trục dọc ~4 cm. Quy ước hướng **kiểu đồng hồ theo LiDAR**: 12h = tiến, 6h = lùi, 9h = trái, 3h = phải, 10h30 = chéo trái-trước.
@@ -111,7 +111,7 @@ Kích thước xe: vùng làm việc từ tâm ngang 34 cm, dài 45 cm, LiDAR l�
 2. Kiểm tra 2 lỗi còn mở từ mô phỏng: **RPM bánh ra toàn 0** trong telemetry (kiểm tra `link.telem['speed']` / thứ tự M1..M4 / `enc_cpr`); **độ trễ dừng vật cản** sau khi sửa (trước ra −24 ms) — chạy lại `sim_world.py ... straight_bottle` với backend local để xác nhận.
 3. ~~Firebase~~ **ĐÃ XONG 2026-12-01**: project `agv-85d56`, RTDB asia-southeast1, key trên Pi `~/agv_dashboard/secrets/firebase-key.json` (chmod 600), sync bật. Key gốc ở laptop `~/Downloads/` — KHÔNG đưa vào git.
 4. User điền mục tiêu C1–C10 trong `dashboard/targets.yaml`.
-5. **Push GitHub** khi user bảo: thêm `*.db-shm`, `*.db-wal` vào `.gitignore` gốc trước (đang có `pi/agv.db-shm/-wal` chưa track), commit `dashboard/` + file pi mới, tác giả "bon".
+5. ~~Push GitHub~~ **ĐÃ PUSH 2026-12-01** `e6f0999` (dashboard + pi + fusion). `preview.webp` ở gốc repo chưa đưa lên (không rõ nguồn).
 6. Sau này: công tắc hành trình đáy + homing lift (rồi mới bật LIFT_HOME); kiểm tra lead vít me / tải nâng; giới hạn kích thước vật né tối đa; tính năng về HOME; tùy chọn dùng cam CSI v3 cho bám line / đọc QR; mạch đo pin user đã sửa nhưng CHƯA hiệu chuẩn lại (`BATT_DIV_NUM 427` hiệu chuẩn trên mạch lỗi, có thể đọc thấp ~25 %); Wi-Fi power_save đã tắt.
 
 ## Viết báo cáo đồ án
