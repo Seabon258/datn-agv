@@ -242,3 +242,38 @@ export interface LiveMessage {
 
 /** Nguon du lieu hien tren giao dien: that / gia lap / khong co. */
 export type DataSource = 'REAL' | 'SIMULATED' | 'NOT_AVAILABLE'
+
+// ---------------------------------------------------------------- so do kho (station_map.yaml cua xe)
+export type Dir = 'left' | 'straight' | 'right'
+export interface MapStation {
+  id: number; name: string; action: 'HOME' | 'LIFT_UP' | 'LIFT_DOWN' | 'STOP' | string
+  cargo_type?: number; stop_offset_mm?: number; dock_stop_mm?: number; before?: 'UTURN'; after_back_mm?: number; note?: string
+  [k: string]: unknown
+}
+export interface MapPreStation { id: number; station_id: number; pre_distance_m?: number; [k: string]: unknown }
+export interface MapTurn { id: number; name?: string; direction: 'left' | 'right' | 'uturn'; [k: string]: unknown }
+export interface MapJunction {
+  id: number; name: string; routes?: Record<string, Dir>; reverse_by?: string; routes_reverse?: Record<string, Dir>; note?: string
+  [k: string]: unknown
+}
+export interface MapMisc { id: number; name?: string; note?: string; [k: string]: unknown }
+export interface StationMap {
+  schema_version: number; dictionary?: string
+  stations: MapStation[]; pre_station?: MapPreStation[]; speed?: MapMisc[]; turns?: MapTurn[]
+  junctions?: MapJunction[]; rules?: MapMisc[]; cargo_routing?: Record<string, string>
+  placement?: { marker_size_m?: number; side_of_line?: string; offset_from_line_m?: number; min_spacing_m?: number; finish?: string }
+  [k: string]: unknown
+}
+export interface MapCheck { problems: string[]; warnings: string[]; checker: string; yaml: string; free_ids: Record<string, number[]> }
+export interface MapResponse extends MapCheck {
+  map: StationMap; mtime: number; path: string; robot_busy: boolean; can_edit: boolean
+}
+
+// ---------------------------------------------------------------- Camera 2 (Pi Camera Module 3 + YOLOv8n)
+export interface Cam2Det { cls: string; cls_id: number; conf: number; box: [number, number, number, number] }
+export interface Cam2Qr { text: string; cargo_type: number | null; ts: number }
+export interface Cam2Line { found: boolean; off_mm?: number; ang_deg?: number; conf?: number; n?: number; rms_mm?: number; ts?: number }
+export interface Cam2Info {
+  online: boolean; ts?: number; age_s?: number; n_person?: number; dets?: Cam2Det[]; fps?: number; infer_ms?: number; model?: string
+  trip_id?: number | null; recording?: boolean; qr?: Cam2Qr | null; line?: Cam2Line | null
+}

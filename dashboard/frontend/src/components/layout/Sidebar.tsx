@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Bot, History, LayoutDashboard, OctagonAlert, Play } from 'lucide-react'
+import { Bot, History, LayoutDashboard, Map as MapIcon, OctagonAlert, Play } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { Confirm } from '@/components/ui'
 import { useCommand } from '@/hooks/useCommand'
@@ -10,6 +10,7 @@ export const NAV = [
   { to: '/', label: 'Tổng quan', vi: 'Tổng quan', icon: LayoutDashboard },
   { to: '/mission', label: 'Nhiệm vụ', vi: 'Tạo và chạy nhiệm vụ', icon: Play },
   { to: '/history', label: 'Lịch sử', vi: 'Lịch sử nhiệm vụ / sự kiện', icon: History },
+  { to: '/map', label: 'Sơ đồ kho', vi: 'Trạm, ngã rẽ, in mã ArUco', icon: MapIcon },
 ]
 
 export function EmergencyStop({ compact = false }: { compact?: boolean }) {

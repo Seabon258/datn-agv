@@ -63,7 +63,7 @@ GND is common for everything (including the Raspberry Pi through C11 pin 1).
 | PB10 | Limit switch BOTTOM (HD3 pin 3) | GPIO input, internal pull-up | active LOW |
 | PA6  | Battery voltage | ADC1_IN6 | divider 47 k / 10 k + 100 nF (C12) |
 | PC13 | Black Pill on-board LED | GPIO output | active LOW, free for status |
-| PA13 / PA14 | SWDIO / SWCLK | SYS Serial Wire | flash with ST-Link (recommended, see §6) |
+| PA13 / PA14 | SWDIO / SWCLK | SYS Serial Wire | debug / fallback flashing with ST-Link (normal flashing: USB DFU, see §8) |
 | PA7, PA12, PB2, PC14, PC15 | not used | — | PA12 = USB D+ |
 
 Peripherals left free: TIM9, TIM10, TIM11, ADC other channels, I2C2/SPI.
@@ -185,7 +185,9 @@ Binary frames: `0xAA 0x55 | len | cmd | payload | CRC16-CCITT (lo, hi)`, little-
 
 ## 8. Firmware notes
 - CubeMX file: `agv_f411.ioc`. SYS → Debug = **Serial Wire** (frees PA15/PB3/PB4).
-- Flash via **ST-Link (SWD)**. Avoid USB DFU: PA11 (USB D−) is wired to DRV4 with a 10 k pull-down.
+- Flashing **in practice: USB DFU** (hold BOOT0 while powering; user confirmed 2026-12-02) works despite PA11 (USB D−)
+  being wired to DRV4 IN2 with a 10 k pull-down. USB traffic reaches DRV4 IN2 while flashing → switch OFF the 12 V
+  motor supply (or lift the wheels) when flashing. ST-Link (SWD, PA13/PA14) remains the fallback.
 - Safe start: after reset all IN2 = 0 (pull-downs) → DC motors coast; TMC2209 disabled (EN pulled up).
   Enable motors only after the Pi link is up.
 - Suggested timing: control loop 1 kHz or 200 Hz on TIM11 (PID per wheel), telemetry 50–100 Hz,

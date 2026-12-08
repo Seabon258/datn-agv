@@ -182,7 +182,7 @@ follow:
   align_max_mm: 450                # line moi lech ngang toi 45 cm van nhan (doan ngan / goc phuc tap), roi truot ngang ve
   align_timeout_s: 8               # truot ngang toi da 8 s (45 cm o ~6-9 cm/s)
   align_ok_mm: 15                  # lech < 1.5 cm -> can xong
-  align_max_angle: 25              # dang can ngang thay nga re hoac line nghieng > 25 do -> thoi can ngang (chuyen 109)
+  align_max_angle: 25              # dang can ngang thay nga re / line nghieng > 25 do -> thoi can ngang (chuyen 109)
   align_k: 8.0                     # vy (xung/s) moi mm lech
   align_vy_max: 1500
   align_kw: 30.0                   # wz moi do lech goc khi can ngang
@@ -201,7 +201,7 @@ fusion:
   conf_weights: {bands: 0.35, align: 0.25, pixels: 0.2, image: 0.2}
   conf_ema_alpha: 0.3              # EMA theo thoi gian: c = a*c_raw + (1-a)*c_truoc
   conf_bands: 6                    # so dai ngang trong ROI
-  tape_width_mm: 34.0              # be rong bang keo THAT (do tren video chuyen 108: trung vi 34 mm)
+  tape_width_mm: 46.0              # be rong bang keo THAT 46 mm (nguoi dung do 08/12; "34 mm" cu do bang hieu chuan 23/11 sai -31 % ngang)
   band_width_lo: 0.4               # dai hop le: be rong line trong [0.4, 2.5] x be rong ky vong
   band_width_hi: 2.5
   align_res0_mm: 8.0               # c_align = exp(-rms_mm / 8)
@@ -234,6 +234,7 @@ fusion:
   wn: 2.0                          # tan so rieng vong kin (rad/s): k_d = wn^2/v, k_psi = 2*zeta*wn
   zeta: 0.8
   wz_max: 0.6                      # rad/s
+  psi_ref_max_deg: 10.0            # goc tiep can line toi da: lech lon chi cheo <= 10 do (line khong ra khoi anh, chuyen 135)
   wz_rate: 3.0                     # rad/s^2 (muot lenh)
   accel: 0.4                       # m/s^2
   g_min: 0.3                       # c thap: toc do con 30%
@@ -255,7 +256,7 @@ aruco:
   confirm_frames: 3                # thay cung ID 3 lan xu ly lien tiep moi xac nhan (kit §8.2)
   unlock_frames: 15                # da xu ly xong -> khoa ID, chi mo lai khi marker roi khoi anh 15 lan xu ly
   min_side_px: 12                  # canh marker nho hon -> bo (qua xa / nhieu)
-  marker_size_mm: 60               # canh marker khi in (do lai sau khi in)
+  marker_size_mm: 50               # canh phan den khi in = 5 cm (nguoi dung xac nhan 2026-12-02); hien chua code nao doc
 
 station:
   uturn_min_deg: 150               # quay dau: xoay it nhat 150 do moi nhan line
@@ -265,7 +266,7 @@ station:
   uturn_tol_deg: 0.5               # dung khi da quay >= 179.5 do (chuyen 111 camera cho dung o 165 -> hang cheo)
   uturn_slow_deg: 12.0             # con 12 do: cham lai uturn_final_wz cho khoi qua da
   uturn_final_wz: 300              # xung/s (~4 do/s)
-  uturn_target_deg: 175            # quay dau ma line CHAM MEP ANH (goc anh sai): quay theo gyro toi 175 do moi nhan (chuyen 109 dung o 160)
+  uturn_target_deg: 175            # quay dau ma line CHAM MEP ANH: quay theo gyro toi 175 do (chuyen 109 dung o 160)
   uturn_extra_m: 1.0               # ma quay dau co hieu luc toi khi het line trong 1 m sau ma
   hint_valid_m: 1.0                # ma re/nga re co hieu luc toi khi tam xe qua CHO DAN MA 1 m (dat ma truoc nga re 30-50 cm)
   straight_through_m: 0.8          # nga re "di thang": bo qua nga cua toi khi tam xe qua CHO DAN MA 0.8 m
@@ -383,3 +384,36 @@ dashboard:                         # Module 8: gui trang thai/su kien len dashbo
 
 main:                              # main.py (Main Controller)
   telem_timeout_s: 0.5             # khong nhan telemetry STM32 qua lau -> STOP
+
+cam2:                              # Camera 2 = Pi Camera Module 3 (CSI) + YOLOv8n nhan dien NGUOI (pi/cam2_person.py, systemd agv-cam2)
+  enabled: true                    # CHI HIEN THI tren dashboard, KHONG dieu khien xe (khong mo UART)
+  always_on: false                 # false: chi bat camera + YOLO khi co nguoi xem dashboard (tiet kiem CPU cho bam line)
+  demand_s: 5.0                    # khong ai xem trong 5 s -> tat camera
+  model: models/yolov8n_320.onnx   # Ultralytics YOLOv8n xuat ONNX imgsz 320 opset 12, chay OpenCV DNN (CPU)
+  imgsz: 320
+  conf: 0.45                       # nguong tin cay
+  nms: 0.45
+  classes: [0]                     # 0 = nguoi (COCO); null = moi lop
+  fps: 5.0                         # toi da (thuc te bi gioi han boi thoi gian suy luan)
+  threads: 2                       # so luong OpenCV: chua CPU cho vong bam line
+  width: 640
+  height: 360
+  jpg_fps: 5.0                     # anh cam2.jpg cho dashboard
+  yolo: true
+  yolo_fps_trip: 2.0               # dang chay chuyen: YOLO cham lai (chua CPU)
+  qr: true                         # doc ma QR thung hang "AGV-CARGO:<loai>" (tools/make_cargo_qr.py) -> C4, log qr_log.csv
+  qr_fps: 3.0
+  record_trips: true               # dang co chuyen -> bat camera, quay videos/cam2/trip_NNNN_cam2.avi (tu doi MP4)
+  rec_fps: 10.0
+  line_enabled: true               # camera PHU bam line: can cam2_ground.json (tools/cam2_calib.py); line_follow --cam2 moi dung
+  calib: cam2_ground.json
+  line_fps: 15.0
+  roi_top: 0.45                    # chi xet tu 45% chieu cao anh xuong
+  x_range_mm: [450, 1800]          # chi lay diem line cach tam xe 0,45-1,8 m
+  tape_width_mm: [15, 80]          # be rong bang keo hop le (34 mm) - loai vet xanh to
+  min_pts: 6
+  max_rms_mm: 20.0
+  err_scale_mm: 264.0              # 1 don vi lech chuan hoa camera chinh ~ 264 mm (trung vi 175 khung log TN2 03/12)
+  max_age_s: 0.25                  # so do cu hon -> khong dung
+  min_conf: 0.4
+  follow_speed: 1500               # dang bam theo camera 2 -> toc do toi da (xung/s)

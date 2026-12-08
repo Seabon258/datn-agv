@@ -1,6 +1,6 @@
 """Test do tin cay camera (fusion/camera_confidence.py, P2) bang anh TONG HOP - khong can xe.
 
-Anh gia: san gach (HSV 87/54/140) + bang keo xanh dam 34 mm (HSV 108/220/40) tren san, chieu qua ground_calib
+Anh gia: san gach (HSV 87/54/140) + bang keo xanh dam (be rong = fusion.tape_width_mm) (HSV 108/220/40) tren san, chieu qua ground_calib
 -> be rong/vi tri dung phoi canh that. Kiem tra c giam dung chieu khi: toi, loa, che line, khong co line, nhieu mau.
 """
 import json
@@ -29,8 +29,10 @@ def _hsv(h, s, v):
 FLOOR, TAPE = _hsv(87, 54, 140), _hsv(108, 220, 40)
 
 
-def scene(off_mm=0.0, angle_deg=0.0, tape_mm=34.0, seed=0, line=True):
+def scene(off_mm=0.0, angle_deg=0.0, tape_mm=None, seed=0, line=True):
     """San + line thang tren san: lech off_mm sang phai, goc angle_deg; nhieu camera nhe."""
+    if tape_mm is None:
+        tape_mm = CFG['fusion']['tape_width_mm']      # bang keo that (config)
     rng = np.random.default_rng(seed)
     im = np.empty((H, W, 3), np.uint8)
     im[:] = FLOOR
@@ -169,5 +171,6 @@ def test_accepts_precomputed_mask(cc):
 
 def test_without_ground_calib_still_works():
     cc = CameraConfidence(CFG['fusion'], CFG['line'], None)
-    good, bad = cc.evaluate(scene())['c_raw'], cc.evaluate(scene(line=False))['c_raw']
+    # khong ground_calib -> dung tape_width_px (22 px); anh gia ve bang keo 34 mm qua ground_calib laptop ~ 22 px
+    good, bad = cc.evaluate(scene(tape_mm=34.0))['c_raw'], cc.evaluate(scene(line=False))['c_raw']
     assert good > 0.6 and bad < 0.25

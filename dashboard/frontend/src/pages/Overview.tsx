@@ -1,4 +1,5 @@
 import { CameraPreview } from '@/components/sensors/CameraPreview'
+import { Cam2Person } from '@/components/sensors/Cam2Person'
 import { CargoBanner } from '@/components/dashboard/CargoBanner'
 import { MissionProgress } from '@/components/dashboard/MissionProgress'
 import { RecentEvents } from '@/components/dashboard/RecentEvents'
@@ -20,8 +21,9 @@ export default function Overview() {
         <QuickControl className="min-h-[300px] xl:col-span-3" />
       </div>
       <div className="grid gap-4 xl:grid-cols-12">
-        <RecentEvents className="min-h-[220px] xl:col-span-8" />
-        <TodayStats className="min-h-[220px] xl:col-span-4" />
+        <Cam2Person className="min-h-[300px] xl:col-span-4" />
+        <RecentEvents className="min-h-[220px] xl:col-span-5" />
+        <TodayStats className="min-h-[220px] xl:col-span-3" />
       </div>
     </div>
   )

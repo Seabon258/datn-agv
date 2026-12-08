@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from sqlmodel import select
 
-from . import auth, commands, db, metrics
+from . import auth, commands, db, metrics, warehouse_map
 from .config import BASE_DIR, settings
 from .firebase_sync import fb
 from .ingest import store
@@ -212,6 +212,44 @@ def camera_jpg():
     return FileResponse(p, media_type='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Frame-Age-S': '%.2f' % age})
 
 
+def _cam2_paths():
+    """Camera 2 (Pi Camera Module 3 + YOLO, pi/cam2_person.py) ghi canh cam.jpg: cam2.jpg, cam2.json."""
+    d = settings.camera_jpg.parent
+    return d / 'cam2.jpg', d / 'cam2.json'
+
+
+@app.get('/api/cam2.jpg', tags=['doc'])
+def cam2_jpg():
+    """Anh Camera 2 da ve khung YOLO. Cham cam2.jpg.demand -> cam2_person.py bat camera + YOLO khi co nguoi xem."""
+    p, _ = _cam2_paths()
+    try:
+        dm = p.with_name(p.name + '.demand')
+        dm.touch(exist_ok=True)
+        os.utime(dm, None)
+    except OSError:
+        pass
+    try:
+        age = time.time() - p.stat().st_mtime
+    except OSError:
+        raise HTTPException(404, 'camera 2 offline')
+    if age > settings.camera_max_age_s:
+        raise HTTPException(404, 'camera 2 offline (anh cu %.0f s)' % age)
+    return FileResponse(p, media_type='image/jpeg', headers={'Cache-Control': 'no-store', 'X-Frame-Age-S': '%.2f' % age})
+
+
+@app.get('/api/cam2', tags=['doc'])
+def cam2_info():
+    """Ket qua YOLO moi nhat: so nguoi, cac doi tuong, FPS, thoi gian suy luan. Cu / khong co -> online=false."""
+    _, j = _cam2_paths()
+    try:
+        d = json.loads(j.read_text())
+    except (OSError, ValueError):
+        return {'online': False}
+    age = time.time() - float(d.get('ts', 0))
+    d.update(online=age <= settings.camera_max_age_s, age_s=round(age, 2))
+    return d
+
+
 @app.get('/api/lift', tags=['doc'])
 def api_lift(limit: int = Query(default=200, le=5000)):
     with db.session() as s:
@@ -231,6 +269,63 @@ def api_stations():
         lay = yaml.safe_load(open(BASE_DIR / 'layout.yaml'))
     return {'stations': st.get('stations', []), 'cargo_routing': st.get('cargo_routing', {}), 'layout': lay,
             'error': st.get('error')}
+
+
+# =============================================================== so do kho (bang ma ArUco cua xe)
+def _map_http(ex: 'warehouse_map.MapError'):
+    raise HTTPException(ex.status, {'message': ex.msg, 'problems': ex.problems} if ex.problems else ex.msg)
+
+
+@app.get('/api/map', tags=['so do kho'])
+def api_map(user=Depends(auth.require_user)):
+    """Bang ma ArUco dang dung tren xe + ket qua kiem tra + ID con trong."""
+    try:
+        d, text, mtime = warehouse_map.load()
+    except warehouse_map.MapError as ex:
+        _map_http(ex)
+    except yaml.YAMLError as ex:
+        raise HTTPException(422, 'station_map.yaml khong doc duoc: %s' % ex)
+    probs, warns, checker = warehouse_map.check(d)
+    return {'map': d, 'yaml': text, 'mtime': mtime, 'path': str(warehouse_map.map_path()), 'problems': probs,
+            'warnings': warns, 'checker': checker, 'free_ids': warehouse_map.free_ids(d),
+            'robot_busy': warehouse_map.robot_busy(store.status()), 'can_edit': user['role'] == 'admin'}
+
+
+@app.post('/api/map/check', tags=['so do kho'])
+def api_map_check(body: dict, user=Depends(auth.require_user)):
+    d = warehouse_map._clean(body.get('map') or {})
+    probs, warns, checker = warehouse_map.check(d)
+    return {'problems': probs, 'warnings': warns, 'checker': checker, 'yaml': warehouse_map.dump(d),
+            'free_ids': warehouse_map.free_ids(d)}
+
+
+@app.put('/api/map', tags=['so do kho'])
+def api_map_save(body: dict, admin=Depends(auth.require_admin)):
+    """Chi admin. Tu choi khi xe dang chay chuyen / bang ma loi / file vua bi sua noi khac."""
+    try:
+        res = warehouse_map.save(body.get('map') or {}, admin['username'], body.get('base_mtime'), store.status())
+    except warehouse_map.MapError as ex:
+        _map_http(ex)
+    with db.session() as s:
+        s.add(Event(robot_id=settings.robot_id, ts=time.time(), type='MAP_SAVED', severity='INFO',
+                    message='%s luu so do kho (ban cu: %s)' % (admin['username'], res['backup']),
+                    data_json=json.dumps({'backup': res['backup']})))
+        s.commit()
+    return res
+
+
+@app.get('/api/map/backups', tags=['so do kho'])
+def api_map_backups(admin=Depends(auth.require_admin)):
+    return warehouse_map.backups()
+
+
+@app.get('/api/map/backups/{name}', tags=['so do kho'])
+def api_map_backup(name: str, admin=Depends(auth.require_admin)):
+    """Doc 1 ban sao luu (de nap vao trinh sua roi bam Luu = khoi phuc)."""
+    try:
+        return {'map': warehouse_map.read_backup(name)}
+    except warehouse_map.MapError as ex:
+        _map_http(ex)
 
 
 @app.get('/api/metrics/summary', tags=['danh gia'])

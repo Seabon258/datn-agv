@@ -21,3 +21,10 @@ pi/lift_state.json
 *.tsbuildinfo
 *.bak_*
 pi/runs/
+# bao cao do an (khong dua len GitHub)
+*.docx
+*_xem_truoc.pdf
+.~lock.*
+out/
+preview.webp
+docs/BAO_CAO_DO_AN.md

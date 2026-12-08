@@ -1,0 +1,13 @@
+[Unit]
+Description=AGV Camera 2 (Pi Camera Module 3) + YOLOv8n nhan dien nguoi - chi hien thi tren dashboard
+After=agv-dashboard.service
+
+[Service]
+WorkingDirectory=%h/agv
+ExecStart=/usr/bin/python3 %h/agv/cam2_person.py
+Nice=10
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -86,7 +86,12 @@ class Reporter:
         self._put('status', d)
 
     def report_telemetry(self, **data):
-        self._put('telemetry', {k: v for k, v in data.items() if v is not None})
+        now = time.time()
+        if now - self._health_t > 2.0:                  # doc /sys toi da 2 s/lan: khong lam cham vong dieu khien
+            self._health_t, self._health = now, sys_health()
+        d = {'cpu_temp': self._health.get('cpu_temp')} if 'cpu_temp' not in data else {}
+        d.update(data)
+        self._put('telemetry', {k: v for k, v in d.items() if v is not None})
 
     def report_event(self, type, message='', severity='INFO', trip_id=None, order_id=None, **extra):
         self._put('event', {'type': type, 'message': message, 'severity': severity, 'trip_id': trip_id, 'order_id': order_id,

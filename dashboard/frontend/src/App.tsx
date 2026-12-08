@@ -11,6 +11,7 @@ import Overview from '@/pages/Overview'
 
 const AutoMission = lazy(() => import('@/pages/AutoMission'))
 const MissionHistory = lazy(() => import('@/pages/MissionHistory'))
+const WarehouseMap = lazy(() => import('@/pages/WarehouseMap'))
 
 function Gate() {
   const { user, setUser } = useRobot()
@@ -34,6 +35,7 @@ function Gate() {
           <Route index element={<Overview />} />
           <Route path="mission" element={L(AutoMission)} />
           <Route path="history" element={L(MissionHistory)} />
+          <Route path="map" element={L(WarehouseMap)} />
           <Route path="*" element={<Overview />} />
         </Route>
       </Routes>

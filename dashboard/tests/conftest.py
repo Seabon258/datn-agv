@@ -13,6 +13,15 @@ os.environ['REPORT_DIR'] = os.path.join(_tmp, 'report')
 os.environ['INGEST_TOKEN'] = 'dev-ingest-token'
 os.environ['SESSION_SECRET'] = 'test-session-secret'
 os.environ['CAMERA_JPG'] = os.path.join(_tmp, 'cam.jpg')
+# so do kho: test ghi vao BAN SAO trong thu muc tam, khong bao gio dung station_map.yaml that cua xe
+import shutil  # noqa: E402
+_pi = next(d for d in (os.path.join(os.path.dirname(__file__), '..', '..', 'pi'), os.path.expanduser('~/agv'))
+           if os.path.exists(os.path.join(d, 'route_map.py')))     # laptop: repo/pi ; Pi: ~/agv
+_mapdir = os.path.join(_tmp, 'agv')
+os.makedirs(_mapdir)
+for _f in ('station_map.yaml', 'route_map.py'):
+    shutil.copy(os.path.join(_pi, _f), _mapdir)
+os.environ['STATION_MAP_PATH'] = os.path.join(_mapdir, 'station_map.yaml')
 
 
 @pytest.fixture(scope='session')

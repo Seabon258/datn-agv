@@ -41,6 +41,11 @@ def build_parser():
     ap.add_argument('--src', default='Tram xuat phat')
     ap.add_argument('--dst')
     ap.add_argument('--max-s', type=float, default=600)
+    ap.add_argument('--max-dist-m', type=float, help='thi nghiem: bam line toi da N m (encoder, D hieu chinh) roi dung')
+    ap.add_argument('--stop-at-station', action='store_true', help='thi nghiem TN5: toi tram dau tien thi DUNG va ket thuc chuyen (khong quay dau, khong nang) de do sai so dung bang thuoc')
+    ap.add_argument('--no-detour', action='store_true', help='thi nghiem TN2: gap vat chi DUNG CHO, khong lap quy dao ne')
+    ap.add_argument('--cam2', action='store_true',
+                    help='camera PHU (Pi Camera Module 3, cam2_person.py): dung so do line cua no khi camera chinh mat line (FOLLOW)')
     ap.add_argument('--calib', action='store_true', help='dat xe DUNG GIUA va THANG line, do do lech camera')
     ap.add_argument('--cargo', type=int, help='loai hang -> khu theo cargo_routing trong station_map.yaml')
     ap.add_argument('--dest', help='ten tram dich (vd ZONE_C, HOME)')
@@ -80,6 +85,8 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
 
     os.chdir(HERE)
     cfg = yaml.safe_load(open('config.yaml'))
+    if args.no_detour:
+        cfg.setdefault('obstacle', {})['detour_enabled'] = False
     fc, lc = cfg['follow'], cfg['line']
     if args.vmax:                                     # cung toc do toi da cho moi phuong phap
         geo_v = cfg.get('geometry', {})
@@ -565,6 +572,8 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
     mm_per_count = 3.14159 * cfg.get('geometry', {}).get('wheel_diam_mm', 80) / cfg.get('geometry', {}).get('enc_cpr', 3960)
     t0 = time.monotonic()
     enc0 = link.telem['enc'] if link else None
+    c2cfg = cfg.get('cam2', {}) or {}
+    c2st = {'on': False, 'frames': 0, 't_need': 0.0}         # --cam2: dang dung camera 2? / so khung da dung
     last_bat, frames, fps = 0.0, 0, 0.0
     fps_t = time.monotonic()
     cb_state = None
@@ -605,6 +614,18 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                 state, result = 'TIMEOUT', 'aborted'
                 db.event('info', 'het thoi gian toi da %.0f s' % args.max_s, trip)
                 break
+            if args.max_dist_m and link and enc0 is not None and link.telem:
+                _g = cfg.get('geometry', {})
+                _d = abs(sum(a - b for a, b in zip(link.telem['enc'], enc0)) / 4.0) * 3.14159265 * _g.get('wheel_diam_mm', 80) / _g.get('enc_cpr', 3960) / 1000.0
+                if _d >= args.max_dist_m:
+                    state, result = 'DIST_DONE', 'ok'
+                    db.event('info', 'du quang duong thi nghiem %.3f m (encoder)' % _d, trip)
+                    break
+
+            if args.stop_at_station and mode == 'ST_ACTION':
+                state, result = 'STATION_STOP', 'ok'
+                db.event('info', 'TN5: da dung tai tram %s (--stop-at-station), ket thuc chuyen de do thuoc' % stations[st_id]['name'], trip)
+                break
 
             ok, frame = cap.read()
             t_proc = time.perf_counter()
@@ -623,6 +644,28 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                 except Exception as ex:                       # fusion loi: M3 khong chay duoc -> dung an toan o duoi
                     fus.last_c = None
                     db.event('error', 'fusion: tinh do tin cay loi %r' % ex, trip)
+            c2_used = False
+            if args.cam2:
+                if time.monotonic() - c2st['t_need'] > 0.5:  # bao dich vu agv-cam2 giu camera bat
+                    c2st['t_need'] = time.monotonic()
+                    try:
+                        open('cam2.need', 'w').close()
+                    except OSError:
+                        pass
+                # CHI khi dang bam line binh thuong: khong o tram, khong vua thay nga re (goc cua chui duoi xe: xu ly nhu cu)
+                if (not r['found'] and mode == 'FOLLOW' and dock_sid is None
+                        and time.monotonic() - corner_seen_t >= fc.get('corner_memory_s', 1.5)):
+                    c2m = cam2_line(c2cfg)
+                    if c2m is not None:
+                        e2 = max(-1.0, min(1.0, c2m['off_mm'] / c2cfg.get('err_scale_mm', 264.0)))
+                        r = dict(r, found=True, error=e2, near_error=e2, angle=c2m['ang_deg'], corner=False, cross=False,
+                                 g_offset_mm=c2m['off_mm'], g_angle=c2m['ang_deg'], g_dist_mm=None, g_pts=None)
+                        c2_used = True
+                        c2st['frames'] += 1
+                if c2_used != c2st['on']:
+                    c2st['on'] = c2_used
+                    db.event('info', ('camera chinh mat line -> dung CAMERA 2 (lech %.0f mm)' % r['g_offset_mm']) if c2_used
+                             else 'het dung camera 2 (tong %d khung)' % c2st['frames'], trip)
             if odo is not None:
                 pose_f = odo.pose_at(t_frame)
                 pose_log.append((frame_i, round(t_frame - t0, 3), round(pose_f[0], 1), round(pose_f[1], 1), round(pose_f[2], 4), mode))
@@ -927,6 +970,8 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                         vx, wz = min(fcmd['vx'], fc['speed']), fcmd['wz']   # M3: Kalman + dieu khien thich nghi (thay PID tho)
                     elif fcmd is not None:
                         fcmd = None                         # M3 LOST qua lau du thay line: tam dung PID M2 (ghi log)
+                    if c2_used:
+                        vx = min(vx, c2cfg.get('follow_speed', 1500))   # so do camera 2 o xa, tre hon -> chay cham
                     dock_blind_enc = None
                 elif dock_sid is not None and link and (nav is None or nav.target_id == dock_sid):
                     # DA THAY MA BAO TRUOC TRAM (dang vao tram) ma MAT LINE truoc khi thay ma tram: di THANG cham, gyro giu huong.
@@ -2138,6 +2183,19 @@ def rot_sweep_clearance(points, direction, deg, front=240.0, rear=210.0, half_w=
             if d < best:
                 best = d
     return best
+
+
+def cam2_line(c2cfg):
+    """So do line moi nhat cua camera 2 (cam2_line.json). Cu / tin cay thap / khong thay -> None."""
+    try:
+        with open(c2cfg.get('line_json', 'cam2_line.json')) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if (not d.get('found') or time.time() - float(d.get('ts', 0)) > c2cfg.get('max_age_s', 0.25)
+            or float(d.get('conf', 0)) < c2cfg.get('min_conf', 0.4)):
+        return None
+    return d
 
 
 def _distance_m(enc, enc0):

@@ -7,6 +7,10 @@ Lai (phan hoi trang thai, he so theo toc do - gain scheduling):
     Luat:  wz = -(k_d * d + k_psi * psi + k_i * integral(d) dt)
     Chon   k_d = wn^2 / max(v, v_floor),   k_psi = 2 * zeta * wn
     -> vong kin  s^2 + 2 zeta wn s + wn^2 = 0  (dap ung nhu nhau o moi toc do; mac dinh wn = 2 rad/s, zeta = 0.8)
+    Viet lai: wz = -k_psi * (psi - psi_ref),  psi_ref = -(k_d * d + k_i * I) / k_psi   (goc tiep can line mong muon)
+    Gioi han goc tiep can: |psi_ref| <= psi_ref_max (mac dinh 10 do). Lech nho: giong het luat tren; lech lon (vd luc xuat
+    phat lech 4 cm, v nho -> k_d lon): xe chi cheo toi da 10 do so voi line -> line khong ra khoi vung nhin hep cua camera
+    (chuyen 135: khong gioi han -> xoay 0.6 rad/s, cheo 20-40 do, mat line sau 1.5 s).
     Gioi han: |wz| <= wz_max, |dwz/dt| <= wz_rate (muot lenh, khong giat khi tai bat line).
 
 Toc do thich nghi:
@@ -34,6 +38,7 @@ DEFAULTS = {
     'k_i': 0.0,               # 1/(m s^2) - tich phan do lech (mac dinh tat)
     'i_max': 0.05,            # m*s
     'wz_max': 0.6,            # rad/s (~ max_wz 2600 xung/s)
+    'psi_ref_max_deg': 10.0,  # goc tiep can line toi da (do); <= 0: khong gioi han (luat goc)
     'wz_rate': 3.0,           # rad/s^2
     'accel': 0.4,             # m/s^2 (~ accel_up 2500 xung/s^2 = 0.16 m/s^2 theo banh; de du cho mo phong)
     'g_min': 0.3,
@@ -83,7 +88,11 @@ class AdaptiveController:
             self.i_d = _clip(self.i_d + d * dt, -p['i_max'], p['i_max'])
             k_d = p['wn'] ** 2 / max(self.v, p['v_floor'])
             k_psi = 2 * p['zeta'] * p['wn']
-            wz_ref = _clip(-(k_d * d + k_psi * psi + p['k_i'] * self.i_d), -p['wz_max'], p['wz_max'])
+            psi_ref = -(k_d * d + p['k_i'] * self.i_d) / k_psi
+            if p['psi_ref_max_deg'] > 0:
+                lim = math.radians(p['psi_ref_max_deg'])
+                psi_ref = _clip(psi_ref, -lim, lim)
+            wz_ref = _clip(-k_psi * (psi - psi_ref), -p['wz_max'], p['wz_max'])
         # gioi han tang/giam toc + toc do thay doi wz (muot)
         dv = p['accel'] * dt
         self.v = _clip(v_ref, self.v - dv, self.v + dv)

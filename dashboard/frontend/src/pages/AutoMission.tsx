@@ -1,4 +1,4 @@
-import { Home, ListOrdered, MapPin, Package, Pause, Play, PlusCircle, Square, StepForward } from 'lucide-react'
+import { Home, ListOrdered, MapPin, Package, Pause, Play, PlusCircle, QrCode, Square, StepForward } from 'lucide-react'
 import { useState } from 'react'
 import { PageTitle } from '@/components/layout/AppLayout'
 import { MissionProgress } from '@/components/dashboard/MissionProgress'
@@ -26,6 +26,9 @@ export default function AutoMission() {
   const [source, setSource] = useState<'pickup' | 'manual'>('pickup')
   const waitingCargo = d.state === 'CHO_HANG'
   const orders = usePoll(() => api.orders({ limit: 30 }), 5000)
+  const cam2 = usePoll(() => api.cam2(), 2000)
+  const qr = cam2.data?.qr
+  const qrType = qr && qr.cargo_type != null && Date.now() / 1000 - qr.ts < 30 ? String(qr.cargo_type) : null
 
   const pickup = st?.stations.find((s) => s.action === 'LIFT_UP')?.name ?? 'PICKUP'
   const routing = st?.cargo_routing ?? {}
@@ -48,10 +51,16 @@ export default function AutoMission() {
               </select>
             </Field>
             <Field label="Loại hàng">
-              <select className={selectCls} value={cargo} onChange={(e) => setCargo(e.target.value)}>
-                <option value="">— chọn loại hàng —</option>
-                {Object.entries(routing).map(([t, z]) => <option key={t} value={t}>Loại {t} → {z}</option>)}
-              </select>
+              <div className="flex gap-2">
+                <select className={selectCls} value={cargo} onChange={(e) => setCargo(e.target.value)}>
+                  <option value="">— chọn loại hàng —</option>
+                  {Object.entries(routing).map(([t, z]) => <option key={t} value={t}>Loại {t} → {z}</option>)}
+                </select>
+                <Button type="button" className="h-11 flex-none" disabled={!qrType || !(qrType in routing)} onClick={() => qrType && setCargo(qrType)}
+                  title="Loại hàng Camera 2 vừa đọc từ mã QR trên thùng (trong 30 s gần nhất)">
+                  <QrCode className="h-4 w-4" />{qrType ? `QR: loại ${qrType}` : 'Chưa đọc QR'}
+                </Button>
+              </div>
             </Field>
             <Field label="Kho giao">
               <div className="flex h-11 items-center gap-2 rounded-lg border border-border bg-bg/40 px-3 text-sm">
