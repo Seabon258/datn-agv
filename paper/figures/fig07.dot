@@ -1,0 +1,10 @@
+digraph G { graph [rankdir=LR, fontname="Liberation Serif", fontsize=10, nodesep=0.25, ranksep=0.35, pad=0.1, splines=ortho]; node [shape=box, style="rounded,filled", fillcolor="#f4f7fb", color="#2a5d9f", fontname="Liberation Serif", fontsize=10, margin="0.12,0.06"]; edge [fontname="Liberation Serif", fontsize=8, color="#444444", arrowsize=0.6];
+
+st [label=<EKF: d̂, ψ̂, σ<SUB>d</SUB>>]; c [label=<c<SUB>k</SUB>>];
+gs [label=<Gain scheduling<BR/>k<SUB>d</SUB> = ω<SUB>n</SUB>² / max(v, v<SUB>floor</SUB>)<BR/>k<SUB>ψ</SUB> = 2ζω<SUB>n</SUB>>];
+pr [label=<Approach-angle limit<BR/>ψ<SUB>ref</SUB> = clip(−k<SUB>d</SUB> d̂ / k<SUB>ψ</SUB>, ±10°)>];
+w [label=<ω = −k<SUB>ψ</SUB> (ψ̂ − ψ<SUB>ref</SUB>)<BR/>|ω| ≤ 0.6 rad/s, |ω̇| ≤ 3 rad/s²>];
+v [label=<v<SUB>ref</SUB> = v<SUB>max</SUB> g(c) h(σ<SUB>d</SUB>) a(ψ)<BR/>σ<SUB>d</SUB> &gt; σ<SUB>stop</SUB> → stop<BR/>|v̇| ≤ 0.4 m/s²>];
+safe [label=<LiDAR STOP / SLOW,<BR/>stale data → stop>, fillcolor="#fdeee6", color="#c0562a"]; out [label=<(v, ω)>];
+st -> gs -> pr -> w -> safe; st -> v; c -> v -> safe -> out; v -> gs [style=dashed, xlabel=<v>];
+}

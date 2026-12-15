@@ -1,0 +1,10 @@
+digraph G { graph [rankdir=LR, fontname="Liberation Serif", fontsize=10, pad=0.1, nodesep=0.6]; node [shape=ellipse, style=filled, fillcolor="#f4f7fb", color="#2a5d9f", fontname="Liberation Serif", fontsize=11]; edge [fontname="Liberation Serif", fontsize=8, color="#444444", arrowsize=0.6];
+
+T [label=<TRACKING<BR/>camera updates (c ≥ 0.1, gated)>];
+D [label=<DEGRADED<BR/>prediction (+ path memory)<BR/>speed reduced by σ<SUB>d</SUB>>, fillcolor="#fdeee6", color="#c0562a"];
+L [label=<LOST (controller)<BR/>σ<SUB>d</SUB> &gt; σ<SUB>stop</SUB>: stop and wait>, shape=box, style="rounded,filled", fillcolor="#eeeeee", color="#777777"];
+T -> D [label=<5 frames without usable measurement<BR/>or 3 consecutive rejections>];
+D -> T [label=<n<SUB>good</SUB> ≥ 5 (in gate: +1 if c ≥ 0.6, +0.5 if 0.1 ≤ c &lt; 0.6;<BR/>out of gate resets) → P inflated to P<SUB>reacq</SUB>>];
+D -> T [label=<reinit: 45 consistent frames (c ≥ 0.6, jump &lt; 1 cm)<BR/>outside the gate → EKF reset, κ kept>, style=dashed];
+D -> L [label=<σ<SUB>d</SUB> &gt; 5 cm>, style=dotted]; L -> D [label=<σ<SUB>d</SUB> &lt; 5 cm after<BR/>reacquisition>, style=dotted];
+}

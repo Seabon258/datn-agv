@@ -1,0 +1,10 @@
+digraph G { graph [rankdir=LR, fontname="Liberation Serif", fontsize=10, nodesep=0.25, ranksep=0.35, pad=0.1, splines=ortho]; node [shape=box, style="rounded,filled", fillcolor="#f4f7fb", color="#2a5d9f", fontname="Liberation Serif", fontsize=10, margin="0.12,0.06"]; edge [fontname="Liberation Serif", fontsize=8, color="#444444", arrowsize=0.6];
+
+cam [label=<Camera frame>]; det [label=<Line detection<BR/>(mask, d<SUB>cam</SUB>, ψ<SUB>cam</SUB>)<BR/>Eqs. (1)–(4)>];
+conf [label=<Camera confidence c<SUB>k</SUB><BR/>Eqs. (13)–(18)>]; pred [label=<EKF prediction<BR/>(odometry + gyro)<BR/>Eqs. (10), (11), (19)–(21)>];
+upd [label=<Adaptive update<BR/>R = R0 / c²,<BR/>Mahalanobis gating<BR/>Eqs. (22)–(29)>]; re [label=<TRACKING / DEGRADED<BR/>verified reacquisition>];
+ctl [label=<Gain-scheduled control<BR/>+ speed adaptation<BR/>Eqs. (30)–(39)>]; safe [label=<LiDAR safety<BR/>arbitration>, fillcolor="#fdeee6", color="#c0562a"];
+out [label=<(v, ω) → STM32>];
+cam -> det -> conf; det -> upd; conf -> upd; pred -> upd; upd -> re; re -> upd [style=dashed];
+upd -> ctl [xlabel=<x̂, P>]; conf -> ctl [xlabel=<c>]; ctl -> safe -> out;
+}

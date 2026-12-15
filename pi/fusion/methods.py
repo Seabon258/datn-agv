@@ -93,6 +93,8 @@ class M3(_Base):
     def step(self, t, dt, odo, z, c, lidar=None, ages=None, z_mem=None, c_mem=0.3):
         """z_mem: phep do tu BO NHO DUONG (line da thay truoc do, chieu theo odometry) - chi dung khi camera khong cho
         phep do dung duoc; vao Kalman voi do tin cay c_mem (qua cong), KHONG tinh la tai bat camera."""
+        if not self.cfg.get('use_confidence', True):
+            c = 1.0                       # ablation A1: bo qua do tin cay camera (mac dinh: dung)
         if self.kf.initialized:
             self.kf.predict(*odo, dt)
         r = self.re.step(t, z, c)

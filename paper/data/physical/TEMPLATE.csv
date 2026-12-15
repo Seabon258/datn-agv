@@ -1,0 +1,2 @@
+scenario,method,run_id,session,date,order_in_session,lux,battery_V,payload,gap_cm,rms_err_ground_truth,max_err,completion,completion_time,reacq_time,false_accept,false_reject,manual_intervention,notes
+P1,M2a,1,S1,2026-12-15,1,450,12.6,0 kg,,,,1,,,,,0,example row - delete before analysis

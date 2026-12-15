@@ -1,0 +1,11 @@
+digraph G { graph [rankdir=TB, fontname="Liberation Serif", fontsize=10, nodesep=0.25, ranksep=0.35, pad=0.1, splines=ortho]; node [shape=box, style="rounded,filled", fillcolor="#f4f7fb", color="#2a5d9f", fontname="Liberation Serif", fontsize=10, margin="0.12,0.06"]; edge [fontname="Liberation Serif", fontsize=8, color="#444444", arrowsize=0.6];
+
+x0 [label=<x̂<SUB>k−1</SUB>, P<SUB>k−1</SUB>>]; odo [label=<v<SUB>x</SUB>, v<SUB>y</SUB> (encoders), ω (gyro)>];
+pr [label=<Prediction: x̂⁻<SUB>k</SUB> = f(x̂<SUB>k−1</SUB>, u<SUB>k</SUB>),  P⁻<SUB>k</SUB> = F P F<SUP>T</SUP> + Q(v<SUB>y</SUB>/v<SUB>x</SUB>)>];
+z [label=<Camera z<SUB>k</SUB> = [d<SUB>cam</SUB>, ψ<SUB>cam</SUB>]<SUP>T</SUP>>]; c [label=<Confidence c<SUB>k</SUB>>];
+R [label=<R<SUB>k</SUB> = R<SUB>0</SUB> / max(c<SUB>k</SUB>, 0.05)²>];
+g [label=<D²<SUB>k</SUB> = y<SUP>T</SUP> S<SUP>−1</SUP> y  &lt;  9.21 ?>, shape=diamond, fillcolor="#ffffff"];
+up [label=<Kalman gain, state update,<BR/>Joseph covariance update>]; rej [label=<Reject: keep prediction,<BR/>count rejections>, fillcolor="#fdeee6", color="#c0562a"];
+outp [label=<x̂<SUB>k</SUB>, P<SUB>k</SUB>  →  controller (d̂, ψ̂, σ<SUB>d</SUB> = √P<SUB>11</SUB>)>];
+x0 -> pr; odo -> pr; pr -> g; z -> g; c -> R -> g; g -> up [xlabel=<yes>]; g -> rej [xlabel=<no>]; up -> outp; rej -> outp;
+}

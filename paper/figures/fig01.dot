@@ -1,0 +1,16 @@
+digraph G { graph [rankdir=LR, fontname="Liberation Serif", fontsize=10, nodesep=0.25, ranksep=0.35, pad=0.1, splines=ortho]; node [shape=box, style="rounded,filled", fillcolor="#f4f7fb", color="#2a5d9f", fontname="Liberation Serif", fontsize=10, margin="0.12,0.06"]; edge [fontname="Liberation Serif", fontsize=8, color="#444444", arrowsize=0.6];
+
+subgraph cluster_s { label=<Sensors>; style=rounded; color="#999999";
+  cam [label=<USB camera<BR/>320 × 240, 30 fps>]; lidar [label=<Camsense 360° LiDAR>];
+  enc [label=<4 × Hall encoders<BR/>(JGB37 motors)>]; imu [label=<MPU6050 IMU<BR/>(gyroscope)>]; }
+subgraph cluster_pi { label=<Raspberry Pi 4 Model B (Python)>; style=rounded; color="#2a5d9f";
+  det [label=<Line detection +<BR/>floor calibration>]; conf [label=<Camera confidence>];
+  ekf [label=<Confidence-adaptive EKF<BR/>+ verified reacquisition>]; ctl [label=<Adaptive controller>];
+  safe [label=<LiDAR safety<BR/>arbitration>, fillcolor="#fdeee6", color="#c0562a"]; }
+subgraph cluster_mcu { label=<STM32F411 (C, HAL)>; style=rounded; color="#2a5d9f";
+  pid [label=<Wheel-speed PID<BR/>+ gyro heading stabilization>]; odo [label=<Encoder / gyro<BR/>acquisition>]; }
+drv [label=<4 × DRV8871<BR/>motor drivers>]; mot [label=<4 Mecanum wheels<BR/>(X configuration)>];
+cam -> det -> conf; det -> ekf; conf -> ekf; ekf -> ctl -> safe; lidar -> safe;
+safe -> pid [xlabel=<UART 460800 bd<BR/>(v, ω) commands>]; odo -> ekf [xlabel=<UART telemetry<BR/>(odometry, gyro)>];
+enc -> odo; imu -> odo [xlabel=<I2C>]; pid -> drv -> mot;
+}

@@ -19,6 +19,7 @@ import argparse
 import csv
 import math
 import sys
+import time
 
 import numpy as np
 
@@ -109,6 +110,7 @@ def run_once(method, cond='NORMAL', seed=0, v_max=0.25, deg_start=1.6, deg_len=N
     t = 0.0
     errs, wzs, rows = [], [], []
     n_fake_used, n_lost, t_lost = 0, 0, 0.0
+    n_fake, n_true, n_true_rej, step_s = 0, 0, 0, []
     deg_end_t, first_ok_after = None, None
     was_lost = False
     fake_left, fake_off = 0, 0.0
@@ -138,10 +140,16 @@ def run_once(method, cond='NORMAL', seed=0, v_max=0.25, deg_start=1.6, deg_len=N
                 z = [d + rng.normal(0, p['sd'][0]), psi + rng.normal(0, p['sd'][1])]
         # ----- odometry (lenh da gui, nhieu nho) -----
         odo = (v_cmd + rng.normal(0, 0.003), rng.normal(0, 0.002), wz_cmd + b_g + rng.normal(0, 0.01))
+        t0 = time.perf_counter()
         v_new, wz_new, info = m.step(t, dt, odo, z, c)
+        step_s.append(time.perf_counter() - t0)
         used = info.get('used') if method == 'M3' else (z is not None and not info.get('lost'))
-        if fake and used:
-            n_fake_used += 1
+        if fake:
+            n_fake += 1
+            n_fake_used += int(bool(used))
+        elif z is not None:
+            n_true += 1
+            n_true_rej += int(not used)
         if info.get('lost') and not was_lost:
             n_lost += 1
         if info.get('lost'):
@@ -180,7 +188,9 @@ def run_once(method, cond='NORMAL', seed=0, v_max=0.25, deg_start=1.6, deg_len=N
            'max_mm': round(float(np.nanmax(e)) * 1000, 2), 'pct_lt30': round(100 * float(np.mean(e < 0.03)), 1),
            'n_lost': n_lost, 't_lost_s': round(t_lost, 2),
            'smooth': round(float(np.sum(np.abs(np.diff(wzs)))) if len(wzs) > 1 else 0.0, 3),
-           'fake_used': n_fake_used,
+           'fake_used': n_fake_used, 'fake_frames': n_fake, 'fake_rejected': n_fake - n_fake_used,
+           'true_frames': n_true, 'true_rejected': n_true_rej,
+           'step_us': round(1e6 * float(np.mean(step_s)), 1) if step_s else '',
            'reacq_s': '' if first_ok_after is None else round(first_ok_after, 3)}
     return (res, rows) if trace else res
 
