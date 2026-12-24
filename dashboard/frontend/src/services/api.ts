@@ -72,6 +72,12 @@ export const api = {
   evaluation: (p: { from?: number; to?: number } = {}) => request<EvaluationRow[]>('/api/metrics/evaluation' + qs(p)),
   system: () => request<SystemInfo>('/api/system'),
   cam2: () => request<Cam2Info>('/api/cam2'),
+  teleop: (c: { vx: number; vy: number; wz: number; speed: 'slow' | 'normal' | 'fast' }) =>
+    request<{ ok: boolean; seq: number }>('/api/teleop', { method: 'POST', body: JSON.stringify(c) }),
+  teleopLift: (action: 'up' | 'down', amount?: '1s') =>
+    request<{ ok: boolean; id: number }>('/api/teleop/lift', { method: 'POST', body: JSON.stringify({ action, amount: amount ?? null }) }),
+  teleopStop: () => request<{ ok: boolean }>('/api/teleop/stop', { method: 'POST' }),
+  poweroff: () => request<{ ok: boolean; delay_s: number }>('/api/system/poweroff', { method: 'POST' }),
 
   // ---- so do kho (bang ma ArUco cua xe; luu: chi admin, xe khong chay chuyen)
   map: () => request<MapResponse>('/api/map'),

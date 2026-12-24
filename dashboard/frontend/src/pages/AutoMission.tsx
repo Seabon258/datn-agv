@@ -1,4 +1,4 @@
-import { Home, ListOrdered, MapPin, Package, Pause, Play, PlusCircle, QrCode, Square, StepForward } from 'lucide-react'
+import { Home, ListOrdered, MapPin, Package, PackageCheck, Pause, Play, PlusCircle, QrCode, Square, StepForward } from 'lucide-react'
 import { useState } from 'react'
 import { PageTitle } from '@/components/layout/AppLayout'
 import { MissionProgress } from '@/components/dashboard/MissionProgress'
@@ -25,12 +25,15 @@ export default function AutoMission() {
   const [noLift, setNoLift] = useState(false)
   const [source, setSource] = useState<'pickup' | 'manual'>('pickup')
   const waitingCargo = d.state === 'CHO_HANG'
+  const waitingUnload = d.state === 'CHO_LAY_HANG'
   const orders = usePoll(() => api.orders({ limit: 30 }), 5000)
   const cam2 = usePoll(() => api.cam2(), 2000)
   const qr = cam2.data?.qr
   const qrType = qr && qr.cargo_type != null && Date.now() / 1000 - qr.ts < 30 ? String(qr.cargo_type) : null
 
   const pickup = st?.stations.find((s) => s.action === 'LIFT_UP')?.name ?? 'PICKUP'
+  // ban do co tram khu thu cong (action WAIT_CARGO, sa ban xuong ca): xe tu CHAY toi quay, khong nang
+  const counter = st?.stations.find((s) => s.action === 'WAIT_CARGO')?.name ?? null
   const routing = st?.cargo_routing ?? {}
   const zone = cargo ? routing[cargo] : null
   const startBlocked = !canCommand || moving || !cargo
@@ -47,7 +50,7 @@ export default function AutoMission() {
             <Field label="Nguồn hàng">
               <select className={selectCls} value={source} onChange={(e) => setSource(e.target.value as 'pickup' | 'manual')}>
                 <option value="pickup">Khu lấy hàng tự động ({pickup}) — xe tự vào, xoay, nâng</option>
-                <option value="manual">Khu thủ công — người đặt hàng lên xe tại chỗ</option>
+                <option value="manual">{counter ? `Khu thủ công (${counter}) — xe tới quầy, người đặt hàng lên xe` : 'Khu thủ công — người đặt hàng lên xe tại chỗ'}</option>
               </select>
             </Field>
             <Field label="Loại hàng">
@@ -72,22 +75,33 @@ export default function AutoMission() {
               <label className="flex cursor-pointer items-center gap-2.5"><input type="checkbox" checked={noLift} onChange={(e) => setNoLift(e.target.checked)} className="h-4 w-4 accent-primary" />Không nâng/hạ thật (thử lộ trình)</label>
             </div>
             <div className="rounded-lg border border-warning/30 bg-warning-soft p-3 text-xs text-warning">
-              Tải vận chuyển thiết kế {DESIGN.maxPayloadKg} kg. Tải <b>nâng</b> tối đa {DESIGN.verifiedLiftKg == null ? <b>CHƯA được kiểm chứng</b> : `${DESIGN.verifiedLiftKg} kg`} — đặt hàng đúng tâm tấm nâng. Chưa có cảm biến khối lượng.
+              Khu lấy hàng tự động (PICKUP): xe <b>nâng</b> tối đa {DESIGN.verifiedLiftKg == null ? <b>CHƯA được kiểm chứng</b> : <b>{DESIGN.verifiedLiftKg} kg</b>}. Hàng nặng hơn (khung xe chịu tối đa <b>{DESIGN.maxPayloadKg} kg</b>) phải đặt lên xe tại khu thủ công. Đặt hàng đúng tâm tấm nâng; xe chưa có cảm biến khối lượng.
             </div>
             <Confirm title="Bắt đầu nhiệm vụ?" confirmText="START"
-              description={source === 'manual'
+              description={source === 'manual' && counter
+                ? <>Lộ trình: <b>{counter} → {zone}{home ? ' → HOME' : ''}</b>.<br />Xe <b>CHẠY</b> tới quầy {counter}, quay đầu rồi <b>ĐỨNG CHỜ</b>. Đặt hàng lên thân xe (xe <b>không nâng</b>), đứng ra rồi bấm <b>„Đã đặt hàng xong"</b>. Tới {zone} xe chờ người lấy hàng và bấm <b>„Đã lấy hàng"</b>.</>
+                : source === 'manual'
                 ? <>Khu thủ công → <b>{zone}{home ? ' → HOME' : ''}</b>{noLift ? ' (không nâng thật)' : ''}.<br />Xe <b>ĐỨNG CHỜ</b> tại chỗ. Đặt hàng lên xe, đứng ra rồi bấm <b>„Đã đặt hàng xong"</b> — xe kiểm tra xung quanh trống mới nâng và chạy.</>
                 : <>Lộ trình: <b>{pickup} → {zone}{home ? ' → HOME' : ''}</b>{noLift ? ' (không nâng thật)' : ''}.<br />Xe sẽ <b>CHẠY</b>. Kiểm tra đường đi trống và hàng đã sẵn sàng. Xe tự kiểm tra an toàn và có thể từ chối.</>}
               onConfirm={() => send('START', { cargo_type: Number(cargo), return_home: home, no_lift: noLift, source })}
               trigger={<Button variant="primary" size="lg" className="w-full" disabled={startBlocked} loading={busy === 'START'}><Play className="h-4 w-4" /> BẮT ĐẦU</Button>} />
-            {(reason || moving) && !waitingCargo && <div className="text-center text-xs text-ink-dim">{reason ?? 'Xe đang chạy nhiệm vụ khác'}</div>}
+            {(reason || moving) && !waitingCargo && !waitingUnload && <div className="text-center text-xs text-ink-dim">{reason ?? 'Xe đang chạy nhiệm vụ khác'}</div>}
             {waitingCargo && (
               <div className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft p-3">
                 <div className="text-sm font-semibold text-warning">Xe đang chờ đặt hàng</div>
                 <Confirm title="Đã đặt hàng xong?" confirmText="Đã đặt xong"
-                  description={<>Hàng đã nằm đúng tâm tấm nâng và <b>mọi người đã đứng ra xa xe</b>? Xe sẽ kiểm tra xung quanh bằng LiDAR (phía sau xe LiDAR không thấy), rồi <b>NÂNG</b> và <b>CHẠY</b>.</>}
+                  description={<>Hàng đã nằm chắc trên xe và <b>mọi người đã đứng ra xa xe</b>? Xe sẽ kiểm tra xung quanh bằng LiDAR (phía sau xe LiDAR không thấy){counter ? '' : ', rồi NÂNG'} rồi <b>CHẠY</b>.</>}
                   onConfirm={() => send('CARGO_LOADED')}
                   trigger={<Button variant="primary" size="lg" className="w-full" disabled={!canCommand} loading={busy === 'CARGO_LOADED'}><Package className="h-4 w-4" /> Đã đặt hàng xong</Button>} />
+              </div>
+            )}
+            {waitingUnload && (
+              <div className="space-y-2 rounded-lg border border-warning/40 bg-warning-soft p-3">
+                <div className="text-sm font-semibold text-warning">Xe đã tới kho — chờ lấy hàng</div>
+                <Confirm title="Đã lấy hàng khỏi xe?" confirmText="Đã lấy hàng"
+                  description={<>Hàng đã được lấy khỏi xe và <b>mọi người đã đứng ra xa xe</b>? Xe kiểm tra xung quanh bằng LiDAR rồi <b>LÙI</b> ra và <b>CHẠY</b> tiếp.</>}
+                  onConfirm={() => send('CARGO_UNLOADED')}
+                  trigger={<Button variant="primary" size="lg" className="w-full" disabled={!canCommand} loading={busy === 'CARGO_UNLOADED'}><PackageCheck className="h-4 w-4" /> Đã lấy hàng</Button>} />
               </div>
             )}
           </div>

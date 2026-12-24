@@ -65,7 +65,7 @@ export function StopReason({ className }: { className?: string }) {
   let info: Info | null = null
   if (!backendUp) info = null                                       // thanh tren cung da bao mat backend
   else if (!robotOnline) info = { tone: 'muted', icon: <WifiOff />, title: 'Mất kết nối với xe', hint: 'Kiểm tra Pi đã bật và Wi-Fi; xe vẫn tự chạy nếu đang có chuyến.' }
-  else if (state === 'CHO_HANG') info = null                        // CargoBanner lo
+  else if (state === 'CHO_HANG' || state === 'CHO_LAY_HANG') info = null   // CargoBanner lo
   else if (d.estop) info = { tone: 'danger', icon: <OctagonX />, title: 'Xe đang DỪNG KHẨN', hint: 'Kiểm tra xung quanh an toàn rồi bấm Xóa lỗi để chạy lại.', action: resetBtn }
   else if (/VAT_CAN|BLOCK|DUNG_CHO/.test(state)) {
     const e = latest(events, (x) => x.type === 'OBSTACLE_STOP' || x.type === 'WARNING')

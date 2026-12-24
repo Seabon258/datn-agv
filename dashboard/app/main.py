@@ -21,13 +21,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from sqlmodel import select
 
-from . import auth, commands, db, metrics, warehouse_map
+from . import auth, commands, db, metrics, teleop, warehouse_map
 from .config import BASE_DIR, settings
 from .firebase_sync import fb
 from .ingest import store
 from .live import hub
 from .models import Event, LiftLog, Order, OrderStep, StopMeasurement, User
-from .schemas import (CommandIn, CommandResult, IngestPacket, LoginIn, PasswordIn, StopMeasurementIn, UserIn)
+from .schemas import (CommandIn, CommandResult, IngestPacket, LoginIn, PasswordIn, StopMeasurementIn, TeleopIn, TeleopLiftIn, UserIn)
 
 STATIC = BASE_DIR / 'app' / 'static'
 FRONTEND = BASE_DIR / 'frontend' / 'dist'          # giao dien React (npm run build tren laptop, chep dist/ len Pi)
@@ -427,6 +427,31 @@ def send_command(c: CommandIn, user=Depends(auth.require_user)):
     return rec
 
 
+@app.post('/api/teleop', tags=['dieu khien'])
+def teleop_set(c: TeleopIn, user=Depends(auth.require_user)):
+    """Lai tay: lenh toc do moi nhat (trinh duyet gui ~10 Hz). Xe chi chay khi chuong trinh lai tay dang bat (TELEOP_START)."""
+    d = teleop.set_cmd(c.vx, c.vy, c.wz, c.speed, user['username'])
+    return {'ok': True, 'seq': d['seq']}
+
+
+@app.post('/api/teleop/lift', tags=['dieu khien'])
+def teleop_lift(c: TeleopLiftIn, user=Depends(auth.require_user)):
+    """Nang/ha luc dang LAI TAY (chuong trinh lai tay giu cong STM32). Xe tu kiem tra: banh dung yen, khong vuot gioi han."""
+    return {'ok': True, 'id': teleop.request_lift(c.action, c.amount, user['username'])}
+
+
+@app.post('/api/teleop/stop', tags=['dieu khien'])
+def teleop_stop(user=Depends(auth.require_user)):
+    teleop.stop(user['username'])
+    return {'ok': True}
+
+
+@app.get('/api/teleop/cmd', tags=['xe'])
+def teleop_cmd(_=Depends(_check_token)):
+    """pi/teleop_web.py doc ~20 Hz. age_s > 0.3 -> xe dung."""
+    return teleop.get()
+
+
 @app.get('/api/commands', tags=['dieu khien'])
 def list_commands(limit: int = 100, user=Depends(auth.require_user)):
     return commands.recent(limit)
@@ -520,6 +545,34 @@ def system():
             'ws_clients': len(hub.clients), 'db_path': str(settings.db_path),
             'db_size_mb': round(settings.db_path.stat().st_size / 1e6, 2) if settings.db_path.exists() else 0,
             'stale_s': settings.stale_s, 'retention_days': settings.telemetry_retention_days}
+
+
+POWEROFF_CMD = os.environ.get('POWEROFF_CMD', 'sudo -n /usr/sbin/poweroff').split()   # Pi: sudo NOPASSWD chi cho poweroff
+POWEROFF_DELAY_S = 3.0      # tra loi web truoc, roi moi tat (de giao dien kip hien "dang tat")
+
+
+@app.post('/api/system/poweroff', tags=['he thong'])
+def poweroff(admin=Depends(auth.require_admin)):
+    """Tat Raspberry Pi (chi admin). Tu choi khi xe dang chay chuyen. Pi tat -> STM32 mat UART -> motor dung (timeout)."""
+    if warehouse_map.robot_busy(store.status()):
+        raise HTTPException(409, 'Xe dang chay chuyen - dung chuyen truoc roi moi tat Pi')
+    import shutil
+    import subprocess
+    import threading
+    if not shutil.which(POWEROFF_CMD[0]):
+        raise HTTPException(500, 'Khong tim thay lenh tat may: %s' % POWEROFF_CMD[0])
+    with db.session() as s:
+        s.add(Event(robot_id=settings.robot_id, ts=time.time(), type='PI_POWEROFF', severity='WARNING',
+                    message='%s tat Pi tu dashboard' % admin['username'], data_json='{}'))
+        s.commit()
+
+    def _go():
+        try:
+            subprocess.Popen(POWEROFF_CMD, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+    threading.Timer(POWEROFF_DELAY_S, _go).start()
+    return {'ok': True, 'delay_s': POWEROFF_DELAY_S}
 
 
 # =============================================================== realtime

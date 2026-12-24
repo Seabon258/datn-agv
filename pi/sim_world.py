@@ -26,6 +26,8 @@ import types
 
 import numpy as np
 
+STRAFE_SLIP = None                                            # --strafe-slip: he so truot ngang (None = 3 %)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -60,6 +62,8 @@ def scenario(name):
         mk_ = [(i, x, 0 if i == 1 else y) for i, x, y in TJ_MARKERS]
         lines = [[(-200, 0), (TJ + 900, 0)], [(TJ, 0), (TJ, 1500)]]
         return lines, [(TJ + 900 + 560, 60, 150)], TJ_WALLS[3:], mk_
+    if name == 'tjunc_nopre_a':              # 14/12: KHONG co ma bao truoc ZONE_A (ID 15) -> cho hang thap phai nang lai khi thay ma tram
+        return TJ_LINES, [], TJ_WALLS, [m for m in TJ_MARKERS if m[0] != 15]
     if name == 'tjunc_manual':               # xuat phat = khu thu cong, co nguoi dung canh hong trai xe (bi xoa sau khi "bam" xac nhan)
         return TJ_LINES, [(0, 380, 150)], TJ_WALLS, TJ_MARKERS
     if name == 'straight_bottle':
@@ -128,7 +132,7 @@ class World:
                 wz = -2.0 * (self.pose[2] - self.hold_th) * self.lxly / self.k
             else:
                 self.hold_th = None
-            slip = 1.0 + (0.03 if vy else 0.0)               # ngang truot nhe 3 % (mecanum thuc te)
+            slip = 1.0 + ((STRAFE_SLIP or 0.03) if vy else 0.0)   # ngang truot (mecanum): mac dinh 3 %; --strafe-slip 0.3 = di ngang thieu ~23 %
             fl, rl, rr, fr = vx - vy - wz, vx + vy - wz, vx - vy + wz, vx + vy + wz
             for i, w in enumerate((rr, rl, fr, fl)):
                 self.enc[i] += int(round(w * dt))
@@ -375,6 +379,19 @@ if __name__ == '__main__':
         i = extra.index('--cargo-ok-after')
         cargo_ok_after = float(extra[i + 1])
         extra = extra[:i] + extra[i + 2:]
+    # --pickup-as-counter: tram PICKUP thanh khu THU CONG (action WAIT_CARGO) -> thu --via-manual tren the gioi tjunc
+    # --operator-every S: moi S giay "nguoi" bam ca 'Da dat hang xong' lan 'Da lay hang' (xe bo qua khi khong cho)
+    if '--strafe-slip' in extra:                              # 14/12 chuyen 207-209: odometry ngang > thuc te -> ne sat vat
+        i = extra.index('--strafe-slip')
+        STRAFE_SLIP = float(extra[i + 1])
+        del extra[i:i + 2]
+    as_counter = '--pickup-as-counter' in extra
+    extra = [e for e in extra if e != '--pickup-as-counter']
+    operator_every = None
+    if '--operator-every' in extra:
+        i = extra.index('--operator-every')
+        operator_every = float(extra[i + 1])
+        extra = extra[:i] + extra[i + 2:]
     keep_maps = None
     if os.path.exists(os.path.join(run_dir, 'maps')):
         keep_maps = os.path.join(os.path.dirname(run_dir.rstrip('/')), '_maps_tmp')
@@ -392,6 +409,12 @@ if __name__ == '__main__':
     cfg['database'] = os.path.join(run_dir, 'sim.db')
     cfg['camera']['index'] = 0
     yaml.safe_dump(cfg, open('config.yaml', 'w'), allow_unicode=True, sort_keys=False)
+    if as_counter:
+        sm = yaml.safe_load(open('station_map.yaml'))
+        for st in sm['stations']:
+            if st['name'] == 'PICKUP':
+                st['action'] = 'WAIT_CARGO'
+        yaml.safe_dump(sm, open('station_map.yaml', 'w'), allow_unicode=True, sort_keys=False)
     gcal = json.load(open('ground_calib.json'))
     world = World(cfg, name)
     world.lift_glitch = world_glitch
@@ -409,6 +432,14 @@ if __name__ == '__main__':
             world.obst[:] = [o for o in world.obst if math.hypot(o[0], o[1]) > 600]
             print('SIM: nguoi lui ra khoi xe', flush=True)
         threading.Thread(target=_operator, daemon=True).start()
+    if operator_every is not None:
+        def _operator2():
+            from db import AgvDB
+            while True:
+                time.sleep(operator_every)
+                AgvDB(cfg['database']).push_command('cargo_ok')
+                AgvDB(cfg['database']).push_command('cargo_taken')
+        threading.Thread(target=_operator2, daemon=True).start()
     try:
         line_follow.main()
     finally:

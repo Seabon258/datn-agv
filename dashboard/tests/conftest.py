@@ -12,6 +12,7 @@ os.environ['REPORT_DIR'] = os.path.join(_tmp, 'report')
 # co dinh bi mat cho test: load_dotenv khong ghi de bien da co -> test khong phu thuoc .env that tren Pi
 os.environ['INGEST_TOKEN'] = 'dev-ingest-token'
 os.environ['SESSION_SECRET'] = 'test-session-secret'
+os.environ['POWEROFF_CMD'] = 'true'          # test KHONG BAO GIO tat may that
 os.environ['CAMERA_JPG'] = os.path.join(_tmp, 'cam.jpg')
 # so do kho: test ghi vao BAN SAO trong thu muc tam, khong bao gio dung station_map.yaml that cua xe
 import shutil  # noqa: E402

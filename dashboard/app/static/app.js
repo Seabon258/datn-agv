@@ -102,7 +102,7 @@ const STATE_VI = {IDLE: 'RẢNH', FOLLOW: 'BÁM LINE', FOLLOW_LINE: 'BÁM LINE',
 function stateColor(s) {
   if (stale()) return 'gray';
   if (s.estop || /ESTOP|ERROR|FAIL|LOST/.test(s.state || '') || (s.stm32_faults || []).length) return 'red';
-  if (/OBSTACLE|VAT_CAN|PAUSE|BLOCK|DETOUR|NE_|SEARCH|NHIN/.test(s.state || '') || (s.battery_v && s.battery_v < 11.5)) return 'yellow';
+  if (/OBSTACLE|VAT_CAN|PAUSE|BLOCK|DETOUR|NE_|SEARCH|NHIN/.test(s.state || '')) return 'yellow';
   return 'green';
 }
 function kv(el, rows) { el.innerHTML = rows.map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join(''); }
@@ -122,7 +122,7 @@ function renderOverview() {
     ['Vật cản gần nhất', V(num(s.obstacle_min_m, 2, 'm') + (s.obstacle_zone ? ' (' + s.obstacle_zone + ')' : ''))], ['Hướng', V(num(s.heading_deg, 1, '°'))]]);
   kv($('kv-lift'), [['Trạng thái', V(s.lift_state || '-')], ['Vị trí (bước)', V(s.lift_pos ?? '-')]]);
   kv($('kv-sys'), [['CPU', V(num(s.cpu_pct, 0, '%'))], ['RAM', V(num(s.ram_pct, 0, '%'))], ['Nhiệt CPU', V(num(s.cpu_temp, 1, '°C'))],
-    ['Pin', V(num(s.battery_v, 2, 'V'))], ['Phiên bản xe', V(s.version || '-')]]);
+    ['Phiên bản xe', V(s.version || '-')]]);
   const H = [];
   const hc = (name, ok, txt) => H.push('<div class="hc ' + (dead ? 'na' : ok === null ? 'na' : ok ? 'ok' : 'bad') + '"><b>' + name + '</b>' + esc(dead ? '—' : txt) + '</div>');
   hc('STM32', s.stm32_link === undefined ? null : !!s.stm32_link && !(s.stm32_faults || []).length, s.stm32_link === undefined ? 'chưa đo' : s.stm32_link ? ((s.stm32_faults || []).join(', ') || 'OK ' + (s.stm32_mode || '')) : 'MẤT LIÊN KẾT');

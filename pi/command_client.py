@@ -6,8 +6,12 @@ Chay thuong truc tren Pi (systemd user service agv-commands). Khi xe ranh: gui t
 
 Lenh va luat tu choi (REJECTED):
   START {cargo_type 1-4, no_lift, return_home, source}  : tu choi neu dang chay nhiem vu / co file STOP chua xoa / doc QR (chua ho tro)
-        source 'pickup' (mac dinh): ghe khu lay hang tu dong | 'manual': KHU THU CONG - xe dung cho nguoi dat hang
-  CARGO_LOADED                                  : nguoi da dat hang len xe (khu thu cong) -> xe tu kiem tra quanh xe roi nang/chay
+        source 'pickup' (mac dinh): ghe khu lay hang tu dong | 'manual': KHU THU CONG - ban do co tram WAIT_CARGO (xuong ca)
+        -> xe CHAY toi quay thu cong, cho dat hang (khong nang), toi kho cho lay hang; khong co tram do / at_counter -> xe
+        dung SAN o quay cho dat hang (--wait-cargo, cach cu: nang roi chay)
+  CARGO_LOADED                                  : nguoi da dat hang len xe (khu thu cong) -> xe tu kiem tra quanh xe roi chay
+  CARGO_UNLOADED                                : nguoi da lay hang khoi xe o kho (hang tren than xe) -> xe kiem tra roi di tiep
+  TELEOP_START / TELEOP_STOP                    : bat / tat lai tay tu web (teleop_web.py); bat bi tu choi khi dang chay chuong trinh khac
   STOP                                          : tao file STOP (line_follow dung ngay)          -> luon nhan
   PAUSE / RESUME                                : gui qua hang lenh noi bo cho line_follow       -> tu choi neu khong chay
   GO_HOME                                       : tu choi neu dang chay nhiem vu khac
@@ -37,9 +41,18 @@ DC = CFG.get('dashboard', {})
 
 def running():
     out = subprocess.run(['ps', '-eo', 'args'], capture_output=True, text=True).stdout.splitlines()
-    progs = ('main.py', 'line_follow.py', 'lift_test.py', 'lift_endurance.py', 'move.py', 'demo_moves.py', 'teleop.py')
+    progs = ('main.py', 'line_follow.py', 'teleop_web.py', 'lift_test.py', 'lift_endurance.py', 'move.py', 'demo_moves.py', 'teleop.py')
     # cong cu da chuyen vao tools/ (2026-12-01): so ten file, khong so ca duong dan
     return any(l.startswith('python3') and any(os.path.basename(a) in progs for a in l.split()[1:3]) for l in out)
+
+
+def manual_station():
+    """Tram khu THU CONG (action WAIT_CARGO) trong station_map.yaml, khong co -> None."""
+    try:
+        d = yaml.safe_load(open('station_map.yaml')) or {}
+        return next((s['name'] for s in d.get('stations') or [] if s.get('action') == 'WAIT_CARGO'), None)
+    except (OSError, yaml.YAMLError, KeyError, TypeError):
+        return None
 
 
 class Client:
@@ -49,6 +62,7 @@ class Client:
         self.token = self.rep.token
         self.db = AgvDB(CFG['database'])
         self.proc = None
+        self.teleop = None
 
     def _req(self, path, body=None, method='GET'):
         req = urllib.request.Request(self.base + path, method=method, data=json.dumps(body).encode() if body is not None else None,
@@ -82,11 +96,23 @@ class Client:
             open('STOP', 'w').close()
             self.db.push_command('estop')
             return True, 'Da gui DUNG (file STOP) - xe dung ngay'
+        if name == 'TELEOP_STOP':
+            if self.teleop and self.teleop.poll() is None:
+                self.teleop.terminate()                 # teleop_web dung banh, nha cong roi thoat
+                return True, 'Da tat lai tay'
+            if subprocess.run(['pkill', '-TERM', '-f', 'teleop_web.py']).returncode == 0:   # command_client vua khoi dong lai
+                return True, 'Da tat lai tay'
+            return True, 'Lai tay khong chay'
         if name == 'CARGO_LOADED':
             if not busy:
                 return False, 'Xe khong chay nhiem vu nao (chua START nguon thu cong)'
             self.db.push_command('cargo_ok')
-            return True, 'Da bao co hang - xe kiem tra quanh xe trong roi moi nang va chay'
+            return True, 'Da bao co hang - xe kiem tra quanh xe trong roi moi chay'
+        if name == 'CARGO_UNLOADED':
+            if not busy:
+                return False, 'Xe khong chay nhiem vu nao'
+            self.db.push_command('cargo_taken')
+            return True, 'Da bao lay hang xong - xe kiem tra quanh xe trong roi di tiep'
         if name in ('PAUSE', 'RESUME'):
             if not busy:
                 return False, 'Xe khong chay nhiem vu nao'
@@ -110,15 +136,29 @@ class Client:
                 return False, 'Loai hang phai 1-4'
             args = ['--cargo', str(ct), '--max-s', str(int(p.get('max_s', 600)))]
             manual = p.get('source') == 'manual'
-            if manual:
-                args.append('--wait-cargo')            # khu thu cong: khong ghe PICKUP, cho nguoi bam "Da dat hang xong"
+            via = manual and not p.get('at_counter') and manual_station() is not None
+            if via:
+                args.append('--via-manual')            # chay toi quay thu cong, cho dat hang len than xe (khong nang)
+            elif manual:
+                args.append('--wait-cargo')            # xe dung san o quay: khong ghe PICKUP, cho nguoi bam "Da dat hang xong"
             if p.get('no_lift'):
                 args.append('--no-lift')
             if p.get('return_home'):
                 args.append('--return-home')
             self.launch(args, 'START loai %d%s' % (ct, ' (khu thu cong)' if manual else ''))
+            if via:
+                return True, 'Khu thu cong: xe CHAY toi quay %s, cho dat hang (loai %d) roi bam "Da dat hang xong"' % (manual_station(), ct)
             return True, ('Khu thu cong: xe CHO dat hang (loai %d) - dat xong bam "Da dat hang xong"' % ct) if manual \
                 else 'Bat dau nhiem vu loai %d' % ct
+        if name == 'TELEOP_START':
+            self.teleop = subprocess.Popen(['python3', '-u', 'teleop_web.py'], stdout=open('teleop.log', 'w'), stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL, start_new_session=True, cwd=HERE)
+            time.sleep(1.5)
+            if self.teleop.poll() is not None:
+                tail = open('teleop.log').read().strip().splitlines()[-1:] or ['?']
+                return False, 'Khong bat duoc lai tay: %s' % tail[0][:150]
+            self.db.event('mission', 'lenh tu dashboard: BAT LAI TAY')
+            return True, 'Da bat lai tay - giu phim de chay, nha phim xe dung'
         if name == 'GO_HOME':
             self.launch(['--dest', 'HOME', '--no-pickup', '--max-s', '300'], 'GO_HOME')
             return True, 'Dang ve HOME'

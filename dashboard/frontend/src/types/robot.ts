@@ -146,7 +146,7 @@ export interface StationsResponse {
   error?: string | null
 }
 
-export type CommandName = 'START' | 'PAUSE' | 'RESUME' | 'STOP' | 'GO_HOME' | 'LIFT_UP' | 'LIFT_DOWN' | 'LIFT_HOME' | 'RESET_ERROR' | 'CARGO_LOADED'
+export type CommandName = 'START' | 'PAUSE' | 'RESUME' | 'STOP' | 'GO_HOME' | 'LIFT_UP' | 'LIFT_DOWN' | 'LIFT_HOME' | 'RESET_ERROR' | 'CARGO_LOADED' | 'CARGO_UNLOADED' | 'TELEOP_START' | 'TELEOP_STOP'
 export type CommandStatus = 'PENDING' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'DONE' | 'EXPIRED'
 
 export interface CommandRecord {

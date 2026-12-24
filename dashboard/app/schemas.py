@@ -145,9 +145,22 @@ IngestBody = Union[IngestPacket, List[IngestPacket]]
 
 
 class CommandIn(BaseModel):
-    command: Literal['START', 'PAUSE', 'RESUME', 'STOP', 'GO_HOME', 'LIFT_UP', 'LIFT_DOWN', 'LIFT_HOME', 'RESET_ERROR', 'CARGO_LOADED']
+    command: Literal['START', 'PAUSE', 'RESUME', 'STOP', 'GO_HOME', 'LIFT_UP', 'LIFT_DOWN', 'LIFT_HOME', 'RESET_ERROR', 'CARGO_LOADED', 'CARGO_UNLOADED', 'TELEOP_START', 'TELEOP_STOP']
     # START: {cargo_type: 1-4} hoac {read_qr: true}; no_lift, return_home, source: 'pickup' | 'manual' (khu thu cong)
     params: dict = Field(default_factory=dict)
+
+
+class TeleopIn(BaseModel):
+    """Lai tay tu web: muc toc do -1..1 theo tung truc (xe tu nhan voi toc do toi da trong config teleop:)."""
+    vx: float = Field(0.0, ge=-1, le=1)      # + toi
+    vy: float = Field(0.0, ge=-1, le=1)      # + sang trai
+    wz: float = Field(0.0, ge=-1, le=1)      # + xoay trai
+    speed: Literal['slow', 'normal', 'fast'] = 'slow'
+
+
+class TeleopLiftIn(BaseModel):
+    action: Literal['up', 'down']
+    amount: Optional[Literal['1s']] = None      # None: nang = 1 lan chuan (lift.up_s), ha = ve DAY; '1s' = chinh tinh
 
 
 class CommandResult(BaseModel):

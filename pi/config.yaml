@@ -264,6 +264,7 @@ station:
   uturn_exact: true                # quay dau TAI TRAM (before: UTURN): quay dung 180 do theo gyro (khong dung theo camera)
   uturn_exact_deg: 180.0
   uturn_tol_deg: 0.5               # dung khi da quay >= 179.5 do (chuyen 111 camera cho dung o 165 -> hang cheo)
+  uturn_fast_deg: 140              # quay dau: xoay nhanh (turn_wz) toi 140 do roi moi cham (turn_wz_min); truoc cham tu 60 do (14 s/180 do)
   uturn_slow_deg: 12.0             # con 12 do: cham lai uturn_final_wz cho khoi qua da
   uturn_final_wz: 300              # xung/s (~4 do/s)
   uturn_target_deg: 175            # quay dau ma line CHAM MEP ANH: quay theo gyro toi 175 do (chuyen 109 dung o 160)
@@ -276,9 +277,10 @@ station:
   approach_timeout_s: 20
   creep_timeout_s: 15
   marker_trigger_y: 0.80           # tam marker xuong toi 80% chieu cao anh -> bat dau dem quang "chay them"
-  approach_speed: 1000             # da xac nhan tram can toi -> cham lai
+  approach_speed: 1400             # da xac nhan tram can toi -> cham lai (14/12: 1000 -> 1400, nguoi dung muon nhanh hon; C2 do o 1000)
   approach_stop_mm: 150            # VAO TRAM (tu ma bao truoc toi luc dung): LiDAR chi dung khi vat < 150 mm tu mui (tuyen: obstacle.stop_mm 300)
   dock_margin_mm: 0                # VAO TRAM: chi xet vat trong be ngang xe TINH CA BANH (430 mm); cong ZONE_A do 450 mm (nguoi dung 2026-11-30: moi khung du cho xe vao)
+  dock_width_mm: 380               # VAO TRAM: be ngang xet vat = xe THAT 360 mm (ca banh, user 13/12) + 10 mm moi ben; thay car_width_mm 430 (14/12 chuyen 190 chan khung ZONE_A -> DOCK_BLOCKED)
   dock_use_camera: false           # VAO TRAM: tat phat hien vat bang camera (camera thay mep tam hang tren khung -> dung nham)
   blind_max_mm: 600                # TOI TRAM ma mat line (ma dan de len line / gam khung toi): di thang giu huong toi da 600 mm
   dock_blind_max_mm: 800           # da thay ma BAO TRUOC tram ma mat line truoc ma tram: di thang giu huong toi da 800 mm
@@ -296,7 +298,7 @@ station:
   sim_lift_s: 2                    # che do --no-lift: dung tai tram chung nay giay thay cho nang/ha
   action_timeout_s: 30             # nang/ha qua lau -> loi
   loaded_speed_scale: 0.6          # dang mang hang: moi toc do x0.6 (giam nguy co lat/roi hang, kit H10)
-  back_speed: 600                  # after_back_mm (station_map): LUI ra sau khi nang/ha, xung/s (~38 mm/s, LiDAR MU phia sau)
+  back_speed: 900                  # after_back_mm (station_map): LUI ra sau khi nang/ha, xung/s (~58 mm/s; 14/12 tu 600, LiDAR MU phia sau)
   back_max_mm: 500                 # lui toi da (chan tren cho after_back_mm)
   back_timeout_s: 15               # lui qua lau (ket banh / truot) -> dung lui
 
@@ -305,16 +307,20 @@ cargo:                             # khu THU CONG (--wait-cargo / dashboard STAR
   wait_timeout_s: 900              # cho nguoi bam 'Da dat hang xong' toi da 15 phut, qua -> huy don
   clear_mm: 500                    # bam xac nhan xong: LiDAR khong thay gi trong 500 mm quanh tam xe (nguoi da lui ra)...
   clear_s: 2.0                     # ...lien tuc 2 s moi duoc nang/chay (phia sau xe LiDAR mu: nguoi dat hang dung truoc/ben hong)
+  static_tol_mm: 60                # khu thu cong tren tuyen (--via-manual): diem LiDAR cach diem NEN (luc xe vua dung) < 60 mm = vach/khung, khong tinh la nguoi
 
 lift:
-  dir_sign: -1                     # do 2026-11-24: lenh + lam cang DI XUONG -> dao chieu o Pi (firmware LIFT_DIR_UP giu nguyen)
+  dir_sign: -1                     # 13/12 chuyen 186: LIFT_DOWN (buoc tho -) lam cang LEN -> buoc tho + = XUONG. (09/12 de 1 la SAI)
   steps_per_mm: 800                # TMC2209 1/8 buoc (1600 buoc/vong) / vit me T8 buoc 2 mm = 800 buoc/mm
   up_mm: null                      # (de trong) - dang dung up_s vi chua chot buoc vit me
-  up_s: 9                          # NANG 9 s o speed_sps = 7200 buoc (nguoi dung 2026-12-01 toi: cao them 1 xiu; truoc 8 s, 5 s). HA = nguoc lai dung so buoc
+  up_s: 11                         # NANG 11 s o speed_sps = 8800 buoc (user 14/12; truoc 9 s = 7200, 8 s, 5 s). HA = nguoc lai dung so buoc. CHUA KIEM HANH TRINH 11 s tren xe
+  carry_low: true                  # 14/12 user: PICKUP nang xong TIEN RA carry_out_mm roi HA -> cho hang o vi tri THAP (on dinh);
+                                   #   toi kho: gap MA BAO TRUOC -> dung, NANG lai -> vao tram -> ha nhu cu. false = nang suot duong (cach cu)
+  carry_out_mm: 700                # quang tien ra khoi khung PICKUP truoc khi ha (odometry)
   speed_sps: 800                   # toc do buoc khi nang/ha (0.5 vong/s, giong luc thu 2026-11-24)
   test_sps: 1600                   # lift_test.py: 2 mm/s
   test_max_mm: 40                  # lift_test.py: toi da 4 cm / lan (chua co cong tac hanh trinh)
-  max_height_steps: 8000           # main.py: do cao toi da (buoc tren DAY). null = 1 lan nang chuan (up_s * speed_sps). 2026-11-27: nguoi dung thu 10 s = 8000
+  max_height_steps: 8800           # main.py: do cao toi da (buoc tren DAY). null = 1 lan nang chuan (up_s * speed_sps). 2026-11-27: nguoi dung thu 10 s = 8000
   # Ha hang = chay nguoc dung so buoc da nang (khong can cong tac duoi). Ve goc bang cong tac: lam sau khi lap cong tac.
 
 battery:
@@ -363,6 +369,9 @@ memory:                            # BO NHO DUONG DI + ne theo quy dao (docs/fea
   detour_max_mm: 700               # lech toi da
   detour_speed: 130                # mm/s (truoc 80)
   detour_timeout_s: 60
+  detour_slip_extra_mm: 150        # dang ne: odometry bao da lech du ma LiDAR VAN thay vat thang truoc (banh mecanum truot ngang)
+                                   #   -> doi quy dao ra xa vat them toi da 150 mm (14/12 chuyen 207-209 ne sat vat roi ket)
+  detour_slip_step_mm: 40          # moi lan doi them it nhat 40 mm
   detour_when_loaded: false        # dang mang hang -> khong ne (cho)
   extrapolate_min_straight_mm: 150 # bo nho chua thay duong sau vat: chi ngoai suy neu 15 cm cuoi THANG (camera that chi thay ~22 cm line luc dung yen)
   straight_tol_mm: 25
@@ -417,3 +426,17 @@ cam2:                              # Camera 2 = Pi Camera Module 3 (CSI) + YOLOv
   max_age_s: 0.25                  # so do cu hon -> khong dung
   min_conf: 0.4
   follow_speed: 1500               # dang bam theo camera 2 -> toc do toi da (xung/s)
+
+teleop_web:                        # LAI TAY tu dashboard (pi/teleop_web.py, bat bang nut "Bat lai tay" - lenh TELEOP_START)
+  max_age_s: 0.5                   # lenh tu trinh duyet cu hon 0.5 s (mat mang / dong tab) -> XE DUNG (0.3 qua chat khi Tailscale qua relay: giat)
+  idle_exit_s: 180                 # khong lai 3 phut -> tu tat, nha cong STM32
+  accel: 8000                      # tang toc, xung/s moi giay (3000 cu: 0.5-0.8 s moi dat toc do -> tre)
+  decel: 15000                     # giam toc / dung khi nha phim
+  period_s: 0.02                   # doc lenh tu backend 50 Hz
+  use_lidar: true                  # chan huong di ve phia vat (truoc / 2 ben); LiDAR loi -> chi cho muc cham
+  stop_front_mm: 250               # vat trong 250 mm truoc mui -> khong cho tien
+  stop_side_mm: 120                # vat trong 120 mm ben hong -> khong cho sang ngang ve phia do
+  speeds:                          # xung/s (1 xung = 0.0635 mm): v = tien/lui/ngang, wz = xoay. LUI luon <= muc cham (LiDAR mu phia sau)
+    slow:   {v: 1000, wz: 700}     # ~6 cm/s   (14/12: tang tu 800 / 1500 / 2500 theo user)
+    normal: {v: 2000, wz: 1300}    # ~13 cm/s
+    fast:   {v: 3200, wz: 2000}    # ~20 cm/s (bam line chay ~3600)

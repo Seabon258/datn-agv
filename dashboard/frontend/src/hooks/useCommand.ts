@@ -6,7 +6,7 @@ import type { CommandName } from '@/types/robot'
 
 const NAME: Record<CommandName, string> = {
   START: 'Bắt đầu nhiệm vụ', PAUSE: 'Tạm dừng', RESUME: 'Chạy tiếp', STOP: 'DỪNG', GO_HOME: 'Về HOME',
-  LIFT_UP: 'Nâng hàng', LIFT_DOWN: 'Hạ hàng', LIFT_HOME: 'Về gốc lift', RESET_ERROR: 'Xóa lỗi', CARGO_LOADED: 'Đã đặt hàng xong',
+  LIFT_UP: 'Nâng hàng', LIFT_DOWN: 'Hạ hàng', LIFT_HOME: 'Về gốc lift', RESET_ERROR: 'Xóa lỗi', CARGO_LOADED: 'Đã đặt hàng xong', CARGO_UNLOADED: 'Đã lấy hàng', TELEOP_START: 'Bật lái tay', TELEOP_STOP: 'Tắt lái tay',
 }
 
 export function useCommand() {

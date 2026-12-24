@@ -70,6 +70,18 @@ class RouteMap:
             if kind == 'turn' and e.get('direction') not in ('left', 'right', 'uturn'):
                 problems.append('ma re %d: direction phai la left/right/uturn' % i)
             if kind == 'junction':
+                rf = e.get('routes_from') or {}
+                if not isinstance(rf, dict):
+                    problems.append('nga re %d routes_from phai la {tram vua roi: {dich: huong}}' % i)
+                    rf = {}
+                for frm, tbl in rf.items():
+                    if frm not in self.stations:
+                        problems.append('nga re %d routes_from: tram "%s" khong co trong stations' % (i, frm))
+                    for name, dr in (tbl or {}).items():
+                        if name != 'default' and name not in self.stations:
+                            problems.append('nga re %d routes_from %s: tram "%s" khong co trong stations' % (i, frm, name))
+                        if dr not in ('left', 'right', 'straight'):
+                            problems.append('nga re %d routes_from %s: huong "%s" khong hop le' % (i, frm, dr))
                 for key in ('routes', 'routes_reverse'):
                     for name, dr in (e.get(key) or {}).items():
                         if name != 'default' and name not in self.stations:
@@ -86,22 +98,37 @@ class RouteMap:
     def kind(self, marker_id):
         return self.by_id.get(int(marker_id), (None, None))
 
-    def plan(self, cargo_type=None, dest=None, pickup=True, return_home=False):
-        """Ordered target station names for a TRANSPORT mission."""
+    def manual_station(self):
+        """Ten tram khu THU CONG (action WAIT_CARGO) hoac None."""
+        return next((n for n, s in self.stations.items() if s.get('action') == 'WAIT_CARGO'), None)
+
+    def plan(self, cargo_type=None, dest=None, pickup=True, return_home=False, via=None):
+        """Ordered target station names for a TRANSPORT mission.
+        via: ghe tram nay TRUOC (vd khu THU CONG 'THU_CONG': cho nguoi dat hang) -> khong ghe PICKUP."""
         if cargo_type is not None:
             if int(cargo_type) not in self.cargo_routing:
                 raise ValueError('loai hang %s khong co trong cargo_routing' % cargo_type)
             dest = self.cargo_routing[int(cargo_type)]
         if dest not in self.stations:
             raise ValueError('tram dich "%s" khong co trong stations' % dest)
-        p = (['PICKUP'] if pickup and 'PICKUP' in self.stations and dest != 'PICKUP' else []) + [dest]
+        if via is not None:
+            if via not in self.stations:
+                raise ValueError('tram ghe "%s" khong co trong stations' % via)
+            p = [via] + ([dest] if dest != via else [])
+        else:
+            p = (['PICKUP'] if pickup and 'PICKUP' in self.stations and dest != 'PICKUP' else []) + [dest]
         if return_home and 'HOME' in self.stations and dest != 'HOME':
             p.append('HOME')
         return p
 
-    def junction_dir(self, jid, target_name, reverse=False):
-        """reverse=True: xe doc ma NGUOC chieu (di ve) -> bang routes_reverse; khong co bang / khong co dich -> None."""
+    def junction_dir(self, jid, target_name, reverse=False, came_from=None):
+        """reverse=True: xe doc ma NGUOC chieu (di ve) -> bang routes_reverse; khong co bang / khong co dich -> None.
+        came_from: tram vua xong (vd THU_CONG). Co bang routes_from[came_from] -> dung bang do (moi chieu doc ma):
+        xe ra tu nhanh THU CONG phai re khac xe ra tu nhanh PICKUP du cung dich."""
         e = self.by_id[int(jid)][1]
+        rf = (e.get('routes_from') or {}).get(came_from) if came_from else None
+        if rf:
+            return rf.get(target_name, rf.get('default', 'straight'))
         if reverse:
             routes = e.get('routes_reverse')
             if not routes:
@@ -210,7 +237,8 @@ class RouteNavigator:
             if tgt == 'HOME' and self.home_by_memory:
                 return {'speed_cps': self.speed_cps, 'event': 'nga re %s: dich HOME -> theo BO NHO DUONG (bo qua bang ma)' % e['name']}
             rev = self.rm.is_reverse(mid, rot)
-            dr = self.rm.junction_dir(mid, tgt, reverse=rev)
+            came = self.plan[self.i - 1] if 0 < self.i <= len(self.plan) else None
+            dr = self.rm.junction_dir(mid, tgt, reverse=rev, came_from=came)
             if dr is None:
                 return {'speed_cps': self.speed_cps,
                         'event': 'nga re %s doc NGUOC chieu, chua co routes_reverse cho dich %s -> bo qua ma (xe tu chon theo anh)' % (e['name'], tgt)}

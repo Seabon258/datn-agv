@@ -45,7 +45,7 @@ const STATE_VI: Record<string, string> = {
   VAO_TRAM: 'Vào trạm', NANG_HA: 'Nâng / hạ', CAN_NGANG: 'Căn ngang', CUOI_LINE: 'Cuối line', CHAY_THEM: 'Tới góc cua',
   TOI_NGA_CUA: 'Tới ngã rẽ', XOAY_NGA_CUA: 'Xoay ở góc', SEARCH: 'Tìm line', LIFTING: 'Đang nâng', LOWERING: 'Đang hạ',
   STOP: 'Dừng khẩn', ESTOP: 'Dừng khẩn', PAUSED: 'Tạm dừng', ARRIVED: 'Đã tới đích', MISSION_DONE: 'Hoàn thành',
-  LINE_LOST: 'Mất line', ERROR: 'Lỗi', CHO_HANG: 'Chờ đặt hàng', LUI_RA: 'Lùi ra',
+  LINE_LOST: 'Mất line', ERROR: 'Lỗi', CHO_HANG: 'Chờ đặt hàng', CHO_LAY_HANG: 'Chờ lấy hàng', LAI_TAY: 'Lái tay', LUI_RA: 'Lùi ra',
 }
 export const stateLabel = (s?: string | null) => (s ? STATE_VI[s] || s.replace(/_/g, ' ') : '—')
 
@@ -55,7 +55,7 @@ export function robotPhase(state?: string | null, estop?: boolean, online = true
   if (estop || /^(E?STOP)$/.test(state || '')) return { phase: 'STOPPED', tone: 'danger' }
   if (/ERROR|FAIL|LOST|TIMEOUT/.test(state || '')) return { phase: 'ERROR', tone: 'danger' }
   if (!state || state === 'IDLE') return { phase: 'IDLE', tone: 'info' }
-  if (/PAUSED|VAT_CAN|DUNG_CHO|CHO_HANG|WAIT|BLOCK/.test(state)) return { phase: 'WAITING', tone: 'warning' }
+  if (/PAUSED|VAT_CAN|DUNG_CHO|CHO_HANG|CHO_LAY_HANG|WAIT|BLOCK/.test(state)) return { phase: 'WAITING', tone: 'warning' }
   return { phase: 'RUNNING', tone: 'success' }
 }
 

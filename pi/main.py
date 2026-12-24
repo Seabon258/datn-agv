@@ -42,6 +42,7 @@ TRIP_STOP_STATES = ('ESTOP', 'STOPPED', 'LIFT_TIMEOUT', 'CAMERA_ERROR')
 HELP = """Lenh TAT (hay dung):
   pickup [loai] [tham so]            lay hang tu dong: PICKUP -> kho theo loai (mac dinh 1 = ZONE_A) -> ve HOME
   thucong [loai] [tham so]           khu thu cong: xe CHO dat hang -> go "ok" -> nang -> kho -> ve HOME
+  run --cargo N --via-manual --return-home   HOME -> quay thu cong (cho, go "ok") -> kho (cho, go "lay") -> HOME
   ok                                 (luc xe dang CHO HANG) bao da dat hang xong
   tien|lui|trai|phai CM [toc do]     di thang / ngang CM cm (mac dinh 600 xung/s). VD: lui 30
   xoay DO [toc do]                   xoay tai cho (+ = trai, - = phai). VD: xoay 180
@@ -126,6 +127,10 @@ class Controller:
             if w == 'ok' and self.state == FOLLOW_LINE:
                 self.db.push_command('cargo_ok')          # line_follow --wait-cargo: da dat hang xong
                 self.out('-> da bao DAT HANG XONG (xe kiem tra quanh xe trong roi moi nang)')
+                continue
+            if w == 'lay' and self.state == FOLLOW_LINE:
+                self.db.push_command('cargo_taken')       # line_follow --via-manual: nguoi da lay hang o kho
+                self.out('-> da bao DA LAY HANG (xe kiem tra quanh xe trong roi moi di tiep)')
                 continue
             if w in ('pause', 'resume') and self.state == FOLLOW_LINE:
                 self.db.push_command(w)            # line_follow doc hang lenh nay moi vong

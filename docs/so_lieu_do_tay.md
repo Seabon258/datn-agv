@@ -129,3 +129,8 @@ Lượt 2 (chuyến 152, run `runs/20261209_000240_TN2_BOX_M2`, cùng cách th�
 Không tính t 12,14 (9,5 cm/s < 10 cm/s). Kết thúc BLOCKED_TIMEOUT (thùng để lại trên line).
 
 Tổng hợp C3 08–09/12 (n = 10, tốc độ 11–17 cm/s): thời gian phản ứng (phát hiện → lệnh dừng) = 0 ms, cùng khung hình (chu kỳ ~33 ms; chưa tính thời gian quét LiDAR); bánh đứng yên TB 377 ms, SD 92 ms, 228–532 ms, 9/10 < 500 ms; trôi TB 22 mm, lớn nhất 42 mm.
+
+## Lệch bên khi bám line M2 – đo bằng thước (user báo 09/12/2026)
+- User đo bằng thước "vài chục lần" khi xe chạy thật: lệch tâm xe so với giữa line luôn khoảng **1–2 cm**.
+- KHÔNG có bảng số từng lần (không ghi lại) → chỉ dùng như quan sát tay, không tính TB/SD/KTC.
+- So sánh: xe rộng 340 mm (430 mm cả bánh), lối đi rộng hơn nhiều → user đánh giá không đáng kể.

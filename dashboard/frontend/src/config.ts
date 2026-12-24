@@ -1,9 +1,9 @@
 // Hang so giao dien. So lieu thiet ke lay tu tai lieu do an, KHONG phai so do.
 export const DESIGN = {
-  /** Tai trong van chuyen thiet ke (kg) - de cuong do an. */
+  /** Tai khung xe chiu duoc (kg): hang dat len than xe tai quay thu cong (user 10/12/2026). */
   maxPayloadKg: 15,
-  /** Tai trong NANG da kiem chung thuc te (kg). null = chua kiem chung -> giao dien canh bao. */
-  verifiedLiftKg: null as number | null,
+  /** Tai NANG toi da tai quay tu dong PICKUP (kg) (user 10/12/2026). null = chua co -> giao dien canh bao. */
+  verifiedLiftKg: 4 as number | null,
   /** Bang dien ap -> % ac quy 12 V (giong pi/db.py SOC_TABLE). Chi dung khi CO dien ap do duoc. */
   socTable: [[11.3, 0], [11.51, 10], [11.66, 20], [11.81, 30], [11.96, 40], [12.1, 50], [12.24, 60], [12.37, 70], [12.5, 80], [12.62, 90], [12.73, 100]] as [number, number][],
   /** Dien ap duoi muc nay = mach do pin ho / chua do (pi/config.yaml battery.sensor_min_v). */

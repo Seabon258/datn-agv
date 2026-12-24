@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Bot, History, LayoutDashboard, Map as MapIcon, OctagonAlert, Play } from 'lucide-react'
+import { Bot, Gamepad2, History, LayoutDashboard, Map as MapIcon, OctagonAlert, Play } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { Confirm } from '@/components/ui'
 import { useCommand } from '@/hooks/useCommand'
@@ -9,6 +9,7 @@ import { cn } from '@/utils/format'
 export const NAV = [
   { to: '/', label: 'Tổng quan', vi: 'Tổng quan', icon: LayoutDashboard },
   { to: '/mission', label: 'Nhiệm vụ', vi: 'Tạo và chạy nhiệm vụ', icon: Play },
+  { to: '/teleop', label: 'Lái tay', vi: 'Điều khiển bằng bàn phím, nâng/hạ', icon: Gamepad2 },
   { to: '/history', label: 'Lịch sử', vi: 'Lịch sử nhiệm vụ / sự kiện', icon: History },
   { to: '/map', label: 'Sơ đồ kho', vi: 'Trạm, ngã rẽ, in mã ArUco', icon: MapIcon },
 ]

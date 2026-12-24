@@ -55,6 +55,9 @@ def build_parser():
                     help='xe DA mang hang luc xuat phat (vd vua nang tay bang "lift up"): cham lai, cam ne, toi kho thi ha')
     ap.add_argument('--wait-cargo', action='store_true',
                     help='khu THU CONG: dung cho nguoi dat hang + bam "Da dat hang xong" (lenh cargo_ok) roi moi nang va chay')
+    ap.add_argument('--via-manual', action='store_true',
+                    help='KHU THU CONG tren tuyen (sa ban xuong ca): chay toi tram WAIT_CARGO, quay dau, CHO nguoi dat hang len THAN xe '
+                         '+ bam "Da dat hang xong" (KHONG nang) -> toi kho CHO nguoi lay hang + bam "Da lay hang" -> di tiep')
     ap.add_argument('--route', help='P5 Teach & Repeat: nap/luu tuyen maps/route_<ten>.json (biet truoc duong sau vat can)')
     ap.add_argument('--no-obstacle', action='store_true', help='TAT kiem tra vat can LiDAR (chi de thu, khong dung khi demo)')
     ap.add_argument('--no-lift', action='store_true',
@@ -247,10 +250,19 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
     if args.cargo is not None or args.dest:
         try:
             # khu thu cong: hang da do nguoi dat len xe -> khong ghe PICKUP (tranh nang 2 lan)
+            via = None
+            if args.via_manual:
+                via = rm.manual_station()
+                if via is None:
+                    raise ValueError('--via-manual: station_map.yaml khong co tram action WAIT_CARGO (khu thu cong)')
             plan = rm.plan(cargo_type=args.cargo, dest=args.dest, pickup=not (args.no_pickup or args.wait_cargo),
-                           return_home=args.return_home)
+                           return_home=args.return_home, via=via)
         except ValueError as e:
             raise SystemExit(str(e))
+    if args.via_manual and args.wait_cargo:
+        raise SystemExit('--via-manual va --wait-cargo khong dung chung (xe dang dung san o quay thi dung --wait-cargo)')
+    if (args.wait_cargo or args.via_manual) and len(plan) < 2 - bool(args.wait_cargo):
+        raise SystemExit('khu thu cong can kho dich: --cargo N hoac --dest ZONE_x')
     if args.wait_cargo and not plan:
         raise SystemExit('--wait-cargo can kho dich: --cargo N hoac --dest ZONE_x')
     gc_ = gcal0 if gcal0 and gcal0.get('coef') else None
@@ -305,7 +317,7 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
     DASH['trip'] = trip
     if steps:
         DASH['order'] = 'T%04d' % trip
-        rep.report_order(DASH['order'], 'PENDING' if args.wait_cargo else ('PICKING' if plan and plan[0] == 'PICKUP' else 'DELIVERING'),
+        rep.report_order(DASH['order'], 'PENDING' if (args.wait_cargo or args.via_manual) else ('PICKING' if plan and plan[0] == 'PICKUP' else 'DELIVERING'),
                          cargo_type=args.cargo, zone=dst, trip_id=trip, qr_code=args.item,
                          step='WAITING_CARGO' if args.wait_cargo else 'MISSION_START',
                          detail=('KHU THU CONG (cho dat hang) -> ' if args.wait_cargo else '') + ' -> '.join(plan))
@@ -369,6 +381,19 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
     st_turn_for, st_pre_done = None, None          # tram 'before: UTURN': dang xoay cho tram nay / da xoay xong cho tram nay
     back_target, back_last = 0.0, False            # 'after_back_mm': quang lui; lui xong la het nhiem vu?
     cg = {'phase': 'wait', 't': time.monotonic(), 'ok': False, 'cmd_t': None, 'busy': False, 'why': None}   # --wait-cargo
+    # --via-manual: cho tai TRAM (WAIT_CARGO = cho dat hang, WAIT_UNLOAD = cho lay hang o kho khi hang tren than xe)
+    sw = {'act': None, 'phase': None, 't': 0.0, 'ok': False, 'why': None, 'base': None}
+    manual_cargo = False                           # hang do nguoi dat len THAN xe (khong nang) -> toi kho khong ha, cho nguoi lay
+    # 14/12 (user): CHO HANG O VI TRI THAP - PICKUP nang xong tien ra carry_out_mm roi HA (trong tam thap, chay on dinh);
+    # toi kho: gap MA BAO TRUOC -> dung, NANG lai -> vao tram -> LIFT_DOWN nhu cu. lift.carry_low: false = cach cu.
+    carry_on = bool(lift_cfg.get('carry_low', False))
+    carry = {'low': False, 'lower_at_m': None, 'up': None, 'cmd_t': None, 'ret': None, 'why': ''}
+
+    def st_act(sid):
+        a = stations[sid]['action']
+        if a == 'LIFT_DOWN' and manual_cargo:
+            return 'WAIT_UNLOAD'                       # khong co nang thi khong ha: cho nguoi lay hang
+        return a
     speed_cap = nav.speed_cps if nav else None    # gioi han toc do tu ma ArUco (FAST/NORMAL/SLOW)
     turn_hint, hint_until_m = 0, 0.0              # ma re / nga re bao truoc huong (+1 trai, -1 phai, 2 quay dau)
     straight_until_m = -1.0                       # nga re "di thang": bo qua nga cua trong quang nay
@@ -596,8 +621,15 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
             if 'cargo_ok' in cmds:
                 if mode == 'WAIT_CARGO' and cg['phase'] == 'wait':
                     cg['ok'] = True
+                elif mode == 'ST_ACTION' and sw['act'] == 'WAIT_CARGO' and sw['phase'] == 'wait':
+                    sw['ok'] = True
                 else:
                     db.event('info', 'bo qua "da dat hang xong": xe khong o trang thai cho hang', trip)
+            if 'cargo_taken' in cmds:
+                if mode == 'ST_ACTION' and sw['act'] == 'WAIT_UNLOAD' and sw['phase'] == 'wait':
+                    sw['ok'] = True
+                else:
+                    db.event('info', 'bo qua "da lay hang": xe khong o trang thai cho lay hang', trip)
             if 'resume' in cmds and DASH['paused']:
                 DASH['paused'] = False
                 rep.report_event('INFO', 'Chay tiep tu dashboard', 'INFO', trip_id=trip, order_id=DASH['order'])
@@ -732,7 +764,9 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                 if docking and om and not stale:
                     # DANG VAO TRAM (cham): chi vat trong be ngang xe + dock_margin_mm phia truoc; dung khi < approach_stop_mm
                     # tu mui xe (tuyen: stop_mm 300). Chan khung hai ben / thanh sau cach 40 cm khong lam xe dung.
-                    hw_d = cfg.get('geometry', {}).get('car_width_mm', 340) / 2 + sc.get('dock_margin_mm', 20)
+                    # 14/12 chuyen 190: dung car_width_mm 430 (hanh lang co bien) -> chan khung ZONE_A (cong ~450) lot vao khi xe lech
+                    # 10-15 mm -> DOCK_BLOCKED. Vao tram dung be ngang THAT (dock_width_mm, xe 360 tinh ca banh + 10 mm moi ben)
+                    hw_d = (sc.get('dock_width_mm') or cfg.get('geometry', {}).get('car_width_mm', 340)) / 2 + sc.get('dock_margin_mm', 20)
                     nose = oc.get('front_extent_mm', 320)
                     ahead = [x - nose for x, y in ob.get('points', []) if x > nose - 20 and abs(y) <= hw_d]
                     fm = max(0.0, min(ahead)) if ahead else None
@@ -856,16 +890,23 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                     dock_sid = dv['slow_for_station']
                 if dv.get('stop_at_station') is not None:
                     dock_sid = dv['stop_at_station']
+                if (carry['low'] and carry['up'] is None and dock_sid is not None and stations.get(dock_sid, {}).get('action') == 'LIFT_DOWN'
+                        and (dv.get('slow_for_station') is not None or dv.get('stop_at_station') is not None)):
+                    # hang dang o THAP, sap vao kho: DUNG ngay, NANG lai (mat ma bao truoc -> nang khi thay ma tram / dung du phong)
+                    carry.update(up=True, cmd_t=None, ret=mode if mode != 'CARRY_LIFT' else 'FOLLOW',
+                                 why='ma bao truoc' if dv.get('slow_for_station') is not None else 'ma tram (khong thay ma bao truoc)')
+                    mode, t_mode = 'CARRY_LIFT', now
                 if dv.get('turn_hint'):
                     turn_hint, hint_until_m = dv['turn_hint'], trav_m + m_ahead + sc.get('hint_valid_m', 1.0)
                     straight_until_m = -1.0                          # chi dan moi (re) thay chi dan "di thang" cu
                 if dv.get('straight_through'):
                     straight_until_m = trav_m + m_ahead + sc.get('straight_through_m', 0.8)
-                # ma nga re xac nhan TRE (xe da thay nga re, dang APPROACH): ma thang anh (truoc day huong da chot luc vao APPROACH)
-                if mode == 'APPROACH' and dv.get('turn_hint') in (1, -1):
+                # ma nga re xac nhan TRE (xe da thay nga re, dang APPROACH / CREEP toi tam nga): ma thang anh
+                # (14/12 chuyen 202: mat ma 39, ma 35 doc duoc luc CREEP -> truoc day bi bo qua -> re TRAI nham sang ZONE_B)
+                if mode in ('APPROACH', 'CREEP') and dv.get('turn_hint') in (1, -1):
                     turn_dir, votes = dv['turn_hint'], dv['turn_hint'] * 1000.0
                     db.event('info', 'ma nga re den tre: doi huong re -> %s' % ('TRAI' if turn_dir > 0 else 'PHAI'), trip)
-                elif mode == 'APPROACH' and dv.get('straight_through'):
+                elif mode in ('APPROACH', 'CREEP') and dv.get('straight_through'):
                     mode, target_cnt = 'FOLLOW', None
                     db.event('info', 'ma nga re den tre: DI THANG (bo re o nga nay)', trip)
                 if dv.get('wait_s') and mode in ('FOLLOW', 'STATION'):
@@ -1168,7 +1209,10 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                     db.event('line_lost', 'xoay o nga cua %.1f s khong thay line moi, xe dung' % el, trip)
                     break
                 else:
-                    w_t = fc.get('turn_wz', 800) if turned < fc.get('turn_slow_deg', 60) else fc.get('turn_wz_min', 900)
+                    # QUAY DAU: line moi chi duoc nhan tu uturn_min_deg (150) -> xoay NHANH toi uturn_fast_deg roi moi cham
+                    # (truoc cham tu 60 do -> 180 do mat ~14 s, chuyen 116: 3 lan quay dau = 40 s / 157 s)
+                    slow_deg = sc.get('uturn_fast_deg', 140) if uturn else fc.get('turn_slow_deg', 60)
+                    w_t = fc.get('turn_wz', 800) if turned < slow_deg else fc.get('turn_wz_min', 900)
                     # QUAY DAU TAI TRAM (before: UTURN - PICKUP truoc khi nang, HOME): quay DUNG 180 do theo GYRO, khong dung
                     # theo camera (chuyen 111: camera nhan line o 165 do -> tam nang cheo duoi hang). Gan dich thi cham lai.
                     precise = uturn and st_turn_for is not None and sc.get('uturn_exact', True)
@@ -1281,7 +1325,7 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
 
             if mode == 'ST_ACTION':
                 # KHOA CHUYEN DONG trong luc nang/ha (interlock, kit H8): vx = vy = wz = 0 suot buoc nay
-                act = stations[st_id]['action']
+                act = st_act(st_id)
                 el = now - t_mode
                 t = link.telem if link else {}
                 if el < sc.get('pause_s', 0.5):
@@ -1302,16 +1346,66 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                     db.event('station', 'tram %s: xoay 180 do %s truoc khi %s%s' % (
                         stations[st_id]['name'], 'TRAI' if turn_dir > 0 else 'PHAI', act, why_dir), trip)
                 elif st_cmd_t is None:
-                    if act in ('LIFT_UP', 'LIFT_DOWN') and args.no_lift:
+                    if act in ('WAIT_CARGO', 'WAIT_UNLOAD'):
+                        # NEN LiDAR luc vua dung (vach quay / khung kho, xe dung yen): kiem tra "nguoi da lui ra" chi tinh
+                        # diem MOI so voi nen (quay chu U hep: vach cach tam xe < clear_mm -> truoc day cho mai khong chay)
+                        import math
+                        base = [(x, y) for x, y in ((ob.get('points') if om else None) or [])
+                                if math.hypot(x, y) < cfg.get('cargo', {}).get('clear_mm', 500) + 100]
+                        sw.update(act=act, phase='wait', t=now, ok=False, why=None, base=base)
+                        if act == 'WAIT_CARGO':
+                            db.event('station', 'khu thu cong %s: CHO nguoi dat hang len xe + bam "Da dat hang xong"' % stations[st_id]['name'], trip)
+                            rep.report_event('INFO', 'Xe cho dat hang tai %s' % stations[st_id]['name'], 'INFO', trip_id=trip, order_id=DASH['order'])
+                            rep.report_order(DASH['order'], 'PENDING', step='WAITING_CARGO', detail='cho dat hang tai ' + stations[st_id]['name'])
+                        else:
+                            db.event('station', 'toi kho %s (hang tren than xe): CHO nguoi lay hang + bam "Da lay hang"' % stations[st_id]['name'], trip)
+                            rep.report_event('INFO', 'Xe cho lay hang tai %s' % stations[st_id]['name'], 'INFO', trip_id=trip, order_id=DASH['order'])
+                            rep.report_order(DASH['order'], 'DELIVERING', step='WAITING_UNLOAD', detail='cho lay hang tai ' + stations[st_id]['name'])
+                    elif act in ('LIFT_UP', 'LIFT_DOWN') and args.no_lift:
                         db.event('station', '%s GIA LAP (--no-lift): dung %.0f s, khong chay stepper' % (act, sc.get('sim_lift_s', 2)), trip)
+                    elif act == 'LIFT_DOWN' and carry['low']:
+                        # khong kip nang lai truoc tram (vd khong thay ca 2 ma): cang DA o day -> KHONG ha nua (tranh ha qua day)
+                        db.event('error', 'LIFT_DOWN tai %s: hang dang o vi tri THAP (chua nang lai) -> bo qua ha' % stations[st_id]['name'], trip)
                     elif act in ('LIFT_UP', 'LIFT_DOWN') and link:
                         n, what = lift_start(act == 'LIFT_UP')
                         db.event('station', '%s %s (%d buoc)' % (act, what, n), trip)
-                    st_cmd_t = now
+                    if st_cmd_t is None:
+                        st_cmd_t = now
                 else:
                     st_busy_seen = st_busy_seen or bool(t.get('lift_busy'))
-                    done = act not in ('LIFT_UP', 'LIFT_DOWN')
-                    if args.no_lift and act in ('LIFT_UP', 'LIFT_DOWN'):
+                    done = act not in ('LIFT_UP', 'LIFT_DOWN', 'WAIT_CARGO', 'WAIT_UNLOAD')
+                    if act == 'LIFT_DOWN' and carry['low']:
+                        done = True                             # cang da o day (xem tren): khong chay lift
+                    elif act in ('WAIT_CARGO', 'WAIT_UNLOAD'):
+                        # cho NGUOI (thoi gian cho khong tinh vao --max-s): bam nut -> LiDAR trong quanh xe clear_s giay -> xong
+                        t0 += dt
+                        st_cmd_t = now                          # khong dung action_timeout_s (lift) cho buoc cho nguoi
+                        cc = cfg.get('cargo', {})
+                        what = 'dat hang' if act == 'WAIT_CARGO' else 'lay hang'
+                        if sw['phase'] == 'wait':
+                            if sw['ok']:
+                                sw.update(phase='clear', t=now, why=None)
+                                db.event('station', 'nguoi van hanh xac nhan DA %s -> kiem tra quanh xe trong' % what.upper(), trip)
+                                rep.report_event('INFO', 'Da xac nhan %s - kiem tra quanh xe' % what, 'INFO', trip_id=trip, order_id=DASH['order'])
+                            elif now - sw['t'] > cc.get('wait_timeout_s', 900):
+                                state, result = 'CARGO_TIMEOUT', 'aborted'
+                                db.event('error', 'cho %s qua %.0f s -> huy don' % (what, cc.get('wait_timeout_s', 900)), trip)
+                                break
+                        elif sw['phase'] == 'clear':
+                            import math
+                            pts = ob.get('points') if om else []
+                            bt = cc.get('static_tol_mm', 60)
+                            near = [math.hypot(x, y) for x, y in (pts or []) if math.hypot(x, y) < cc.get('clear_mm', 500)
+                                    and not any(abs(x - bx) < bt and abs(y - by) < bt for bx, by in sw['base'] or [])]
+                            why = ('LiDAR mat du lieu' if (om and lid.age() > oc.get('scan_timeout_s', 0.5)) else
+                                   ('con vat/nguoi cach tam xe %.0f mm' % min(near) if near else None))
+                            if why:
+                                if why.split(' ')[0] != (sw['why'] or '').split(' ')[0]:
+                                    db.event('obstacle', 'chua chay: %s - cho nguoi lui ra' % why, trip)
+                                sw.update(t=now, why=why)
+                            elif now - sw['t'] >= cc.get('clear_s', 2.0):
+                                done = True
+                    elif args.no_lift and act in ('LIFT_UP', 'LIFT_DOWN'):
                         done = now - st_cmd_t >= sc.get('sim_lift_s', 2)
                     elif act in ('LIFT_UP', 'LIFT_DOWN') and link:
                         ls, moved = lift_state(now)
@@ -1328,8 +1422,18 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                     if done:
                         if act == 'LIFT_UP':
                             loaded = True
+                            if carry_on and step_i + 1 < len(steps):
+                                carry['lower_at_m'] = (_distance_m(link.telem['enc'], enc0) if link else 0.0) + lift_cfg.get('carry_out_mm', 700) / 1000.0
+                                db.event('station', 'cho hang THAP: tien ra %.0f mm roi ha' % lift_cfg.get('carry_out_mm', 700), trip)
                         elif act == 'LIFT_DOWN':
                             loaded = False
+                            carry.update(low=False, lower_at_m=None)
+                        elif act == 'WAIT_CARGO':
+                            loaded = manual_cargo = True        # hang tren than xe: cham lai + cam ne nhu khi nang
+                            rep.report_order(DASH['order'], 'DELIVERING', step='CARGO_LOADED', detail='khu thu cong -> ' + ' -> '.join(plan[step_i + 1:]))
+                        elif act == 'WAIT_UNLOAD':
+                            loaded = manual_cargo = False
+                        sw.update(act=None, phase=None)
                         db.event('station', 'xong %s tai %s (vi tri lift %s)' % (act, stations[st_id]['name'], t.get('lift_pos')), trip)
                         if act in ('LIFT_UP', 'LIFT_DOWN'):
                             try:
@@ -1454,6 +1558,51 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                         mode, t_mode, start_ok = 'START', now, 0
                         db.event('station', 'da nang hang tai khu thu cong -> xuat phat', trip)
                         rep.report_order(DASH['order'], 'DELIVERING', step='LIFT_UP', detail='khu thu cong -> ' + ' -> '.join(plan))
+
+            if (carry['lower_at_m'] is not None and mode in ('FOLLOW', 'ALIGN')
+                    and (_distance_m(link.telem['enc'], enc0) if link else 0.0) >= carry['lower_at_m']):
+                carry.update(lower_at_m=None, up=False, cmd_t=None, ret='FOLLOW', why='da ra khoi khung %.0f mm' % lift_cfg.get('carry_out_mm', 700))
+                mode, t_mode = 'CARRY_LIFT', now
+
+            if mode == 'CARRY_LIFT':
+                # nang/ha GIUA DUONG (cho hang thap): banh dung yen (interlock nhu ST_ACTION), xong quay lai che do cu
+                t = link.telem if link else {}
+                what = 'NANG lai truoc khi vao kho' if carry['up'] else 'HA xuong de cho hang o vi tri thap'
+                if now - t_mode < sc.get('pause_s', 0.5):
+                    pass
+                elif carry['cmd_t'] is None:
+                    carry['cmd_t'] = now
+                    if args.no_lift or not link:
+                        db.event('station', '%s GIA LAP (--no-lift) (%s)' % (what, carry['why']), trip)
+                    else:
+                        n, wl = lift_start(carry['up'])
+                        db.event('station', '%s: %s %d buoc (%s)' % (what, wl, n, carry['why']), trip)
+                else:
+                    if args.no_lift or not link:
+                        done = now - carry['cmd_t'] >= sc.get('sim_lift_s', 2)
+                    else:
+                        ls, moved = lift_state(now)
+                        done = ls == 'done'
+                        if ls == 'short':
+                            result, state = 'failed', 'LIFT_INCOMPLETE'
+                            db.event('error', '%s dung giua chung: %d/%d buoc -> KHONG chay' % (what, abs(moved), abs(lj['want'])), trip)
+                            break
+                    if now - carry['cmd_t'] > sc.get('action_timeout_s', 30):
+                        result, state = 'failed', 'LIFT_TIMEOUT'
+                        db.event('error', '%s qua %d s chua xong -> dung' % (what, sc.get('action_timeout_s', 30)), trip)
+                        break
+                    if done:
+                        if not args.no_lift and link:
+                            try:
+                                db.log_lift('LIFT_UP' if carry['up'] else 'LIFT_DOWN', steps=None, sps=lift_cfg.get('speed_sps'),
+                                            duration_s=round(now - carry['cmd_t'], 2), ok=True, pos_after=t.get('lift_pos'),
+                                            note='cho hang thap: %s' % carry['why'], trip_id=trip)
+                            except Exception:
+                                pass
+                        carry['low'] = not carry['up']
+                        db.event('station', 'xong %s (vi tri lift %s) -> chay tiep' % (what, t.get('lift_pos')), trip)
+                        mode, t_mode, carry['up'] = carry['ret'] or 'FOLLOW', now, None
+                        d_f, i_err = 0.0, 0.0
 
             if mode == 'ALIGN':
                 # mecanum truot ngang ve tam line + giu goc that ~0 (chi khi co hieu chinh mat san)
@@ -1716,13 +1865,29 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                     db.event('error', 'ne qua %.0f s -> dung' % (now - t_mode), trip)
                     break
                 else:
+                    side = 1.0 if dplan.D > 0 else -1.0             # phia ne (+ trai)
+                    front_blk = ob['zone'] == 'STOP' or (ob['front_mm'] is not None and ob['front_mm'] < oc.get('stop_mm', 300))
+                    ct_now = abs(dplan.mem.cross_track(odo.pose) or 0.0)
+                    if front_blk and ct_now >= abs(dplan.D) - 30 and getattr(dplan, 'extra', 0.0) < mcfg.get('detour_slip_extra_mm', 150):
+                        # 14/12 chuyen 207-209: odometry bao DA LECH DU nhung LiDAR VAN thay vat thang truoc = banh mecanum
+                        # TRUOT khi di ngang (lech that < odometry). Tin LiDAR: doi CA quy dao ne ra xa vat them, truot tiep.
+                        add = min(mcfg.get('detour_slip_extra_mm', 150) - getattr(dplan, 'extra', 0.0),
+                                  ct_now - abs(dplan.D) + 30 + mcfg.get('detour_slip_step_mm', 40))
+                        dplan.extra = getattr(dplan, 'extra', 0.0) + add
+                        dplan.D += side * add
+                        if not getattr(dplan, 'extra_logged', False):
+                            dplan.extra_logged = True
+                            db.event('obstacle', 'dang ne: odometry bao da lech %.0f mm nhung LiDAR van thay vat thang truoc %.0f mm '
+                                     '(banh truot ngang) -> truot them, doi quy dao ra xa vat' % (ct_now, ob['front_mm'] or -1), trip)
                     vx, vy, wz = pursue(dplan.point, s_c, mcfg.get('detour_speed', 80))
-                    if vx > 0 and (ob['zone'] == 'STOP' or (ob['front_mm'] is not None and ob['front_mm'] < oc.get('stop_mm', 300))) \
-                            and abs(dplan.mem.cross_track(odo.pose) or 0.0) < abs(dplan.D) - 30:
+                    if vx > 0 and front_blk and abs(dplan.mem.cross_track(odo.pose) or 0.0) < abs(dplan.D) - 30:
                         # vat THANG TRUOC mui trong vung dung ma xe CHUA lech du khoi no -> khong duoc tien (chi truot ngang)
                         vx = 0.0
+                    if front_blk and vy * side < 0:
+                        vy = 0.0                                     # vat con chan truoc: KHONG BAO GIO truot ve phia vat
                     if vx > 0 and ob['front_mm'] is not None and ob['front_mm'] < oc.get('stop_mm', 300) \
-                            and abs(dplan.mem.cross_track(odo.pose) or 0.0) >= abs(dplan.D) - 30 and s_c > dplan.s_a + dplan.L_out:
+                            and abs(dplan.mem.cross_track(odo.pose) or 0.0) >= abs(dplan.D) - 30 \
+                            and (s_c > dplan.s_a + dplan.L_out or getattr(dplan, 'extra', 0.0) >= mcfg.get('detour_slip_extra_mm', 150)):
                         # da lech du ma VAN co vat thang truoc trong vung dung: khong phai chai -> vat MOI chan duong
                         ob_prev_mode, mode, t_mode, ob_clear_n = 'DEXEC', 'BLOCKED', now, 0
                         vx = vy = wz = 0
@@ -1732,6 +1897,8 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                         lat_need = dplan.offset(s_c + PURSUIT['lookahead']) - (dplan.mem.cross_track(odo.pose) or 0.0)
                         sp = mcfg.get('detour_speed', 80) / mm_per_count
                         vx, vy = 0.0, (sp if lat_need > 0 else -sp) if abs(lat_need) > 10 else 0.0
+                        if front_blk:
+                            vy = side * sp                           # vat chan truoc: chi truot RA XA vat (odometry ngang co the sai)
                     if mode == 'DEXEC' and path_blocked(vx, vy, wz):
                         ob_prev_mode, mode, t_mode, ob_clear_n = 'DEXEC', 'BLOCKED', now, 0
                         vx = vy = wz = 0
@@ -1923,13 +2090,13 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
             if mode == 'FOLLOW' and now - turn_end_t < fc.get('post_turn_s', 1.0):
                 lim = fc.get('post_turn_wz', 400)            # vua xoay xong: be lai nhe (truoc -1023 o vx 900 -> banh trong khung lai)
                 wz = max(-lim, min(lim, wz))
-            if mode in ('ST_ACTION', 'WAIT_CARGO'):
+            if mode in ('ST_ACTION', 'WAIT_CARGO', 'CARRY_LIFT'):
                 vx = vy = wz = 0                            # interlock: tuyet doi khong chay khi nang/ha / cho dat hang
             if loaded and vx > vmax:
                 vx = vmax
             if mode in ('DETOUR', 'RETURN', 'MEMORY', 'DEXEC', 'REJOIN'):
                 v_cmd = vx                                  # ne / ve tuyen CHEO: giu thanh phan tien da tinh (truoc day bi ep = 0 -> chi chay 9 gio)
-            elif mode in ('START', 'TURN', 'SEARCH', 'ST_ACTION', 'WAIT', 'BLOCKED', 'LOOK', 'WAIT_CARGO'):
+            elif mode in ('START', 'TURN', 'SEARCH', 'ST_ACTION', 'WAIT', 'BLOCKED', 'LOOK', 'WAIT_CARGO', 'CARRY_LIFT'):
                 v_cmd = 0.0                                 # dung tai cho (xoay / cho / nang ha)
             else:
                 v_cmd = ramp(v_cmd, vx, fc.get('accel_up', 2500), fc.get('accel_down', 2500))
@@ -1941,13 +2108,14 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                 w_cmd = 0.0
             wz = max(-fc['max_wz'], min(fc['max_wz'], wz))
             state = {'LOOK': 'NHIN_QUANH', 'MEMORY': 'BAM_BO_NHO', 'DEXEC': 'NE_THEO_QD', 'REJOIN': 'NHAP_LAI_LINE', 'CURVE': 'NE_CONG', 'BLOCKED': 'VAT_CAN', 'DETOUR': 'NE_NGANG', 'PASS': 'VUOT_QUA', 'RETURN': 'VE_TUYEN',
-                     'REACQUIRE': 'TIM_LAI_LINE', 'WAIT': 'DUNG_CHO', 'STATION': 'TOI_TRAM', 'ST_CREEP': 'VAO_TRAM', 'ST_ACTION': 'NANG_HA',
-                     'WAIT_CARGO': 'CHO_HANG' if cg['phase'] != 'lift' else 'NANG_HA', 'BACK_OUT': 'LUI_RA',
+                     'REACQUIRE': 'TIM_LAI_LINE', 'WAIT': 'DUNG_CHO', 'STATION': 'TOI_TRAM', 'ST_CREEP': 'VAO_TRAM',
+                     'ST_ACTION': {'WAIT_CARGO': 'CHO_HANG', 'WAIT_UNLOAD': 'CHO_LAY_HANG'}.get(sw['act'], 'NANG_HA'),
+                     'WAIT_CARGO': 'CHO_HANG' if cg['phase'] != 'lift' else 'NANG_HA', 'BACK_OUT': 'LUI_RA', 'CARRY_LIFT': 'NANG_HA',
                      'START': 'START', 'ALIGN': 'CAN_NGANG', 'END': 'CUOI_LINE', 'CREEP': 'CHAY_THEM', 'FOLLOW': 'FOLLOW_LINE', 'APPROACH': 'TOI_NGA_CUA', 'TURN': 'XOAY_NGA_CUA', 'SEARCH': 'SEARCH'}[mode]
             if on_state is not None and state != cb_state:
                 cb_state = state
                 try:
-                    on_state(state, stations[st_id]['action'] if mode == 'ST_ACTION' and st_id is not None else None)
+                    on_state(state, st_act(st_id) if mode == 'ST_ACTION' and st_id is not None else None)
                 except Exception:
                     pass
             if vw is not None:
@@ -1998,7 +2166,7 @@ def main(argv=None, link=None, stop_check=None, on_state=None):
                                       run_key=RUN_KEY, version='line_follow', **common)
                 except Exception:
                     pass
-            if link and (mode in ('ST_ACTION', 'WAIT_CARGO') or (link.telem and link.telem.get('lift_busy'))):
+            if link and (mode in ('ST_ACTION', 'WAIT_CARGO', 'CARRY_LIFT') or (link.telem and link.telem.get('lift_busy'))):
                 # dang NANG / HA: KHONG gui STOP (firmware STOP = dung ca lift). Gui van toc 0 -> banh dung yen, lien ket con song
                 link.drive(0, 0, 0, hold=False)
             elif link:

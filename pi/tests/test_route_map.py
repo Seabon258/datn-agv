@@ -17,7 +17,7 @@ def _rm():
 def test_real_map_valid_and_pickup_turns_first():
     rm = _rm()
     assert rm.stations['PICKUP'].get('before') == 'UTURN'
-    assert rm.stations['ZONE_A'].get('after_back_mm') == 300
+    assert rm.stations['ZONE_A'].get('after_back_mm') == 500
     assert rm.plan(cargo_type=1) == ['PICKUP', 'ZONE_A']
     assert rm.plan(cargo_type=1, pickup=False) == ['ZONE_A']
 
@@ -97,3 +97,38 @@ def test_uturn_sweep_picks_clear_side():
     assert f(pts, 1, 200, **g) < 0          # xoay TRAI: dau LiDAR quet qua goc thung -> dam
     assert f(pts, -1, 200, **g) > 15        # xoay PHAI: ho ~3 cm -> duoc
     assert f([], 1, 200, **g) > 1e6
+
+
+# ---- 14/12: khu THU CONG tren tuyen (--via-manual) + routes_from (re theo tram vua roi)
+def test_xuongca_via_manual_plan_and_routes_from():
+    import os
+    from route_map import RouteMap, RouteNavigator
+    rm = RouteMap(os.path.join(os.path.dirname(__file__), '..', 'station_map_xuongca.yaml'))
+    via = rm.manual_station()
+    assert via == 'THU_CONG'
+    assert rm.plan(cargo_type=1, via=via, return_home=True) == ['THU_CONG', 'ZONE_A', 'HOME']
+    nav = RouteNavigator(rm, ['THU_CONG', 'ZONE_A', 'HOME'], lambda v: v * 1000)
+    nav.on_distance(0.0)
+    assert nav.on_marker(36)['turn_hint'] == -1          # di LEN toi quay: J2 re PHAI
+    nav.station_done()                                   # xong THU_CONG -> dich ZONE_A
+    d = nav.on_marker(38)
+    assert d['turn_hint'] == 1                           # ra tu nhanh THU CONG: J2 re TRAI
+    assert nav.on_marker(35)['turn_hint'] == -1          # J1 -> ZONE_A re PHAI (nhu tu PICKUP)
+    nav2 = RouteNavigator(rm, ['PICKUP', 'ZONE_A', 'HOME'], lambda v: v * 1000)
+    nav2.on_distance(0.0)
+    nav2.station_done()
+    assert nav2.on_marker(37)['turn_hint'] == -1         # ra tu nhanh PICKUP: J2 re PHAI (khong doi)
+
+
+def test_routes_from_validation(tmp_path):
+    import os
+    import pytest
+    import yaml
+    from route_map import RouteMap
+    d = yaml.safe_load(open(os.path.join(os.path.dirname(__file__), '..', 'station_map_xuongca.yaml')))
+    d['junctions'][0]['routes_from'] = {'KHONG_CO': {'default': 'up'}}
+    p = tmp_path / 'm.yaml'
+    p.write_text(yaml.safe_dump(d))
+    with pytest.raises(ValueError) as e:
+        RouteMap(str(p))
+    assert 'KHONG_CO' in str(e.value) and '"up"' in str(e.value)

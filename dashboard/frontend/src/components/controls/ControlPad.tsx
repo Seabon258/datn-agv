@@ -50,7 +50,7 @@ export function QuickControl({ className }: { className?: string; full?: boolean
           <Pad icon={<RotateCcw className="h-4 w-4" />} label="Xóa lỗi" disabled={!backendUp || moving || !stopped || !!busy}
             title={stopped ? 'Mở khóa sau khi dừng để chạy lại' : 'Xe không ở trạng thái dừng'} onClick={() => send('RESET_ERROR')} />
           <Confirm title="Nâng hàng?" confirmText="Nâng"
-            description={<>Xe chỉ nâng khi 4 bánh đứng yên. {lim == null && <b className="text-warning">Tải nâng tối đa CHƯA được kiểm chứng — chỉ nâng tải nhẹ.</b>}</>}
+            description={<>Xe chỉ nâng khi 4 bánh đứng yên. {lim == null ? <b className="text-warning">Tải nâng tối đa CHƯA được kiểm chứng — chỉ nâng tải nhẹ.</b> : <b className="text-warning">Chỉ nâng tối đa {lim} kg.</b>}</>}
             onConfirm={() => send('LIFT_UP')}
             trigger={<Pad icon={<ArrowUpToLine className="h-4 w-4" />} label="Nâng" disabled={liftBlocked || !!busy} title={liftTitle} />} />
           <Confirm title="Hạ hàng?" confirmText="Hạ" description="Hạ càng về đáy (theo số bước đã nâng)." onConfirm={() => send('LIFT_DOWN')}

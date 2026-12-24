@@ -1,10 +1,11 @@
 import * as Popover from '@radix-ui/react-dialog'
-import { Bell, ChevronDown, LogOut, UserCircle2, WifiOff } from 'lucide-react'
+import { Bell, ChevronDown, LogOut, Power, UserCircle2, WifiOff } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, Dot } from '@/components/ui'
+import { Badge, Confirm, Dot } from '@/components/ui'
+import { useToast } from '@/components/common/Toast'
 import { useRobot } from '@/hooks/useRobot'
-import { api } from '@/services/api'
+import { api, ApiError } from '@/services/api'
 import { cn, eventLabel, fmtTime, severityTone } from '@/utils/format'
 
 function Connection() {
@@ -71,6 +72,32 @@ function Notifications() {
   )
 }
 
+function PowerOff() {
+  const { user, backendUp, status } = useRobot()
+  const toast = useToast()
+  if (user?.role !== 'admin') return null
+  const busy = !!(status?.online && status?.data?.trip_id != null)
+  return (
+    <Confirm title="Tắt Raspberry Pi?" confirmText="Tắt Pi" danger
+      description={<>Pi sẽ tắt sau vài giây: dashboard, camera và mọi chương trình trên xe dừng hẳn.<br />Muốn bật lại phải <b>rút nguồn rồi cắm lại</b> tại xe. Đợi đèn xanh trên Pi tắt hẳn rồi mới rút nguồn.</>}
+      onConfirm={async () => {
+        try {
+          const r = await api.poweroff()
+          toast({ tone: 'warning', title: 'Đang tắt Pi', msg: `Pi tắt sau ${r.delay_s} s. Dashboard sẽ mất kết nối.` })
+        } catch (e) {
+          toast({ tone: 'danger', title: 'Không tắt được Pi', msg: e instanceof ApiError ? e.message : String(e) })
+        }
+      }}
+      trigger={
+        <button disabled={!backendUp || busy} title={busy ? 'Xe đang chạy chuyến — dừng chuyến trước' : 'Tắt Raspberry Pi'}
+          className="grid h-10 w-10 place-items-center rounded-lg text-ink-muted hover:bg-danger-soft hover:text-danger disabled:pointer-events-none disabled:opacity-40"
+          aria-label="Tắt Pi">
+          <Power className="h-5 w-5" />
+        </button>
+      } />
+  )
+}
+
 function UserMenu() {
   const { user, setUser } = useRobot()
   return (
@@ -112,6 +139,7 @@ export function Topbar() {
         <Clock />
         <div className="h-9 w-px bg-border" />
         <Notifications />
+        <PowerOff />
         <UserMenu />
       </div>
       {!backendUp && (
